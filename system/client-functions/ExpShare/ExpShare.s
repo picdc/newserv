@@ -1,4 +1,5 @@
 .meta name="EXP share v2"
+.meta visibility="all"
 .meta description="Award EXP to local\nhuman even when NPC\n(spawned via $npc)\ndeals killing blow."
 
 # Reverse-engineered from PSO v2 DC US (2OEF), RAM dump + runtime GDB

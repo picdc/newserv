@@ -1,4 +1,5 @@
 .meta name="No weapon drop"
+.meta visibility="all"
 .meta description="Disables weapon\ndropping on death\n(freeplay and quest)"
 # Reverse-engineered from PSO v2 DC US (2OEF) RAM dump.
 # The "player has no-weapon-drop flag" checker is at 0x8C02BBA0 and reads
