@@ -3435,6 +3435,43 @@ ChatCommandDefinition cc_npcs(
       co_return;
     });
 
+// $restock [count]: refill the consumable stacks (Monomate, Monofluid, ...) of the NPCs in the current game. NPC
+// inventories are simulated entirely by the client, so this runs the RestockNpcsDC client function, which rewrites
+// the XOR-encoded stack counts in the NPCs' live item objects. Only stacks that still exist are refilled.
+ChatCommandDefinition cc_restock(
+    {"$restock"},
+    +[](const Args& a) -> asio::awaitable<void> {
+      a.check_is_game(true);
+
+      auto l = a.c->require_lobby();
+      if (l->count_clients() != 1) {
+        throw precondition_failed("$C4NPCs only work in\nsingle-player games");
+      }
+      if (a.c->version() != Version::DC_V2) {
+        throw precondition_failed("$C4$restock is only\nsupported on DC v2");
+      }
+
+      uint32_t count = 10;
+      if (!a.text.empty()) {
+        count = std::stoul(a.text, nullptr, 0);
+        if (count < 1 || count > 10) {
+          throw precondition_failed("$C4Usage: $restock\n[count 1-10]");
+        }
+      }
+
+      co_await prepare_client_for_patches(a.c);
+      std::shared_ptr<const ClientFunctionIndex::Function> fn;
+      try {
+        auto s = a.c->require_server_state();
+        fn = s->data->client_functions->get("RestockNpcsDC", a.c->specific_version);
+      } catch (const std::out_of_range&) {
+        throw precondition_failed("$C4$restock is not\navailable for this\nclient version");
+      }
+
+      auto res = co_await send_function_call(a.c, fn, {{"restock_count", count}});
+      send_text_message_fmt(a.c, "$C7Restocked {} item\nstacks to {}", res.return_value.load(), count);
+    });
+
 // $create <name> [password] [difficulty]: create a new game directly from the
 // lobby, bypassing the PSO create-team dialog.
 // Difficulty is auto-detected: if token 2 parses as a difficulty keyword
