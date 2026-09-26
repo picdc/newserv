@@ -1,3 +1,13 @@
 build/
 .git/
 players/
+
+# Local server data: never ship it as image defaults (the entrypoint would copy
+# it into fresh volumes). newserv creates these directories itself.
+system/config.json
+system/config.json.*
+system/licenses/
+system/players/
+system/teams/
+system/patch-bb/.metadata-cache.json
+system/patch-pc/.metadata-cache.json
