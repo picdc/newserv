@@ -1374,6 +1374,7 @@
 460ebd7e09f8f6657722c865d5c59ab8d97e8afffea149667e9f1601912403b7  ./maps/dc-nte/map_cave03_01_02o.dat
 4617d41ba1be8557f9207834c9e517273c9d1941c95d9dc082372d215590e049  ./quests/extermination/q233-bb.dat
 46237321c20ac084d69ab8f8040dcbe79e234b1d39132dd6144771e9512c89e9  ./quests/extermination/q103-gc.dat
+462c251569e6c69556bd5a324a76632fe14eb80178027756f7eb2d61f593b844  ./client-functions/ExpShare/ExpShare.s
 4665643e62961a662ccd3c0ed780a100aa9d17335512ea07a1abe890a8c7c173  ./quests/challenge-ep1/c88108.json
 469140b1ebebd72c860dd5377979ae237ad399dc0798d0b9b1636b09acbf76de  ./quests/events/q146-gc.dat
 46dc0509260820683220a79dc8f60c71766064b3f208239d9a90bf0811f9b5e7  ./blueburst/keys/default.nsk
@@ -1482,6 +1483,7 @@
 4c7ce3d982b5a7a9618bb4d239cc990397c9accc5d8b7289e35556143644f078  ./maps/xb-v3/map_forest01_02.evt
 4c97b0985c48b7a1f86f2803b81b232a8dabacb81563f657ece9374b9321f685  ./quests/government-ep1/q414-bb-e.bin
 4c9a28c807412a4cde7548b141c5d4dab4d413cdfd70051ac5cfb1de26863ae8  ./quests/extermination/q108-bb-e.bin
+4c9ecbaa27cb3a629a74861115b407e51fba4b0ba415a2b6c1b02cb2bc70fa14  ./client-functions/NpcInfiniteItems.s
 4ca11bd6ce607ffa8c24fde778d9de111bec5e2decd78db46f12881206e2d8f3  ./quests/government-ep2/q464-bb-e.bin
 4ca94a054f41d21b2338108eabbedd1be2186f65c3ab56d315c87d2e1b5874db  ./maps/dc-nte/map_ancient01_00_00.evt
 4cf17b46882c67fc32f90f97fcd1187c02bb32edd8a71d9fee4a95fe06304395  ./quests/download/q070-pc-j.bin
@@ -2482,6 +2484,7 @@
 7c00bcadf88b12297af184d971906573e96b4c8556cc7475f1996fdb95ee0768  ./quests/challenge-ep1/c88102-dc.dat
 7c00bcadf88b12297af184d971906573e96b4c8556cc7475f1996fdb95ee0768  ./quests/challenge-ep1/c88102-gc.dat
 7c00bcadf88b12297af184d971906573e96b4c8556cc7475f1996fdb95ee0768  ./quests/challenge-ep1/c88102-pc.dat
+7c0267400111856a5c26d4c3a49678ac265a54e2b3bc6f03c2378857881b464d  ./client-functions/RestockNpcsDC.s
 7c4ffd2a83501c567dc5856570f617741d642095f6ffdc21086cabf9d92235f8  ./client-functions/System/CopyData.x86.inc.s
 7c8053bf3c9f077633acaf1848c56a035803bde4852138da9914f6ca4eceab10  ./blueburst/default-keyboard-config.bin
 7cabf8bbacdeb02e4f48d8335b1212643eefd93c2de80b21a8f39601f10410a8  ./quests/offline-quests/q606-dc-g.bin
@@ -3213,6 +3216,7 @@ a4cbc7ede982121481cbcb667daf6aa05f92ff5b524dbb9d7ef5efedd9e30f92  ./quests/chall
 a4cbc7ede982121481cbcb667daf6aa05f92ff5b524dbb9d7ef5efedd9e30f92  ./quests/challenge-ep1/c88101-gc.dat
 a4cbc7ede982121481cbcb667daf6aa05f92ff5b524dbb9d7ef5efedd9e30f92  ./quests/challenge-ep1/c88101-pc.dat
 a4cc4443231036bba424019db662793c74c5fc50596bf3d89082a975e560946e  ./client-functions/ItemLossPrevention/ItemLossPrevention.4___.patch.s
+a54ed25968d52bceb7e63eba17b7a11088d253542cd3ba2b1788fb7dda0265f8  ./client-functions/NoWeaponDrop/NoWeaponDrop.s
 a567a9a9c30a91053de6a7e3592f940d8bf12f1ec094d644436c94819b891fec  ./maps/bb-v4/map_forest01_04_offe.dat
 a57a4434cff674ccd669ff7b65ab686d3ce84660770323de93d802cedbc66f01  ./maps/bb-v4/map_machine01_02_00e.dat
 a57a4434cff674ccd669ff7b65ab686d3ce84660770323de93d802cedbc66f01  ./maps/dc-11-2000/map_machine01_02_00e.dat
@@ -4300,6 +4304,7 @@ d8252e78bc73c40d74981382cb90585c8b51190070568d03fe93b1c4fc2d22be  ./maps/gc-v3/m
 d8252e78bc73c40d74981382cb90585c8b51190070568d03fe93b1c4fc2d22be  ./maps/pc-nte/map_machine02_00_01e.dat
 d8252e78bc73c40d74981382cb90585c8b51190070568d03fe93b1c4fc2d22be  ./maps/pc-v2/map_machine02_00_01e.dat
 d8252e78bc73c40d74981382cb90585c8b51190070568d03fe93b1c4fc2d22be  ./maps/xb-v3/map_machine02_00_01e.dat
+d8362f30af42001009c2c610e2e5931f171941f9fe3a72ce9d3fd83819ab846f  ./client-functions/ReviveNpcsDC.s
 d84781e715a9bbdf8ff835525ae6b2b6985b2233665a379109348b605908c27a  ./quests/government-console-ep1/q157-pc-e.bin
 d8753d5e812409224b83e026ffa58deef1981e9a3bdd83994c1129cf266ece03  ./quests/challenge-ep2/d88204-gc-e.bin
 d88bf92640fe9e13fd2b5d8b3fc5422fb359ee417207b6a347796236b70fe99f  ./text-sets/bb-v4/unitxt_s.prs
