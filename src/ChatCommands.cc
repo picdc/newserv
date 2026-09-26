@@ -3468,7 +3468,10 @@ ChatCommandDefinition cc_restock(
         throw precondition_failed("$C4$restock is not\navailable for this\nclient version");
       }
 
-      auto res = co_await send_function_call(a.c, fn, {{"restock_count", count}});
+      // Named variable rather than an inline initializer list: GCC 13 (Ubuntu 24.04, used by the Docker build) hits an
+      // internal compiler error on a braced-init temporary inside this co_await expression.
+      std::unordered_map<std::string, uint32_t> label_writes{{"restock_count", count}};
+      auto res = co_await send_function_call(a.c, fn, label_writes);
       send_text_message_fmt(a.c, "$C7Restocked {} item\nstacks to {}", res.return_value.load(), count);
     });
 
