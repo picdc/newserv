@@ -1337,6 +1337,34 @@ static void on_forward_check_game(std::shared_ptr<Client> c, SubcommandMessage& 
   }
 }
 
+// 6x31 (use Medical Center): besides forwarding, revive the client's dead $npc NPCs on DC v2. The client never lets
+// Moon Atomizer / Reverser target NPCs, so the Medical Center (and $revive) are the ways to bring them back.
+static asio::awaitable<void> on_use_medical_center(std::shared_ptr<Client> c, SubcommandMessage& msg) {
+  const auto& cmd = msg.check_size_t<G_UseMedicalCenter_6x31>(0xFFFF);
+
+  auto l = c->require_lobby();
+  if (!l->is_game()) {
+    co_return;
+  }
+  forward_subcommand(c, msg);
+
+  bool has_npcs = false;
+  for (int8_t npc_type : l->npc_types) {
+    has_npcs |= (npc_type >= 0);
+  }
+  if ((c->version() != Version::DC_V2) || (cmd.header.client_id != c->lobby_client_id) || !has_npcs) {
+    co_return;
+  }
+  try {
+    uint32_t count = co_await send_revive_npcs(c);
+    if (count > 0) {
+      send_text_message_fmt(c, "$C7Revived {} NPC{}", count, (count == 1) ? "" : "s");
+    }
+  } catch (const std::exception& e) {
+    c->log.warning_f("Failed to revive NPCs after Medical Center use: {}", e.what());
+  }
+}
+
 static void on_forward_check_lobby(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   auto l = c->require_lobby();
   if (!l->is_game()) {
@@ -5667,7 +5695,7 @@ const std::vector<SubcommandDefinition> subcommand_definitions{
     /* 6x2E */ {0x2A, 0x2C, 0x2E, 0x2E, on_forward_check_client},
     /* 6x2F */ {0x2B, 0x2D, 0x2F, 0x2F, on_change_hp<G_ChangePlayerHP_6x2F>},
     /* 6x30 */ {0x2C, 0x2E, 0x30, 0x30, on_level_up},
-    /* 6x31 */ {0x2D, 0x2F, 0x31, 0x31, on_forward_check_game},
+    /* 6x31 */ {0x2D, 0x2F, 0x31, 0x31, on_use_medical_center},
     /* 6x32 */ {NONE, NONE, 0x32, 0x32, on_forward_check_game},
     /* 6x33 */ {0x2E, 0x30, 0x33, 0x33, on_forward_check_game},
     /* 6x34 */ {0x2F, 0x31, 0x34, 0x34, on_forward_check_game},

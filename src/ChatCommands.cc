@@ -3475,6 +3475,35 @@ ChatCommandDefinition cc_restock(
       send_text_message_fmt(a.c, "$C7Restocked {} item\nstacks to {}", res.return_value.load(), count);
     });
 
+// $revive: revive the dead NPCs of the current game. The client excludes NPCs from Moon Atomizer / Reverser targeting,
+// so this runs the ReviveNpcsDC client function instead, which calls the same revive routine as 6x31 (Medical Center)
+// on each dead $npc NPC. Dead NPCs are also revived automatically when the player uses the Medical Center.
+ChatCommandDefinition cc_revive(
+    {"$revive"},
+    +[](const Args& a) -> asio::awaitable<void> {
+      a.check_is_game(true);
+
+      auto l = a.c->require_lobby();
+      if (l->count_clients() != 1) {
+        throw precondition_failed("$C4NPCs only work in\nsingle-player games");
+      }
+      if (a.c->version() != Version::DC_V2) {
+        throw precondition_failed("$C4$revive is only\nsupported on DC v2");
+      }
+
+      uint32_t count;
+      try {
+        count = co_await send_revive_npcs(a.c);
+      } catch (const std::out_of_range&) {
+        throw precondition_failed("$C4$revive is not\navailable for this\nclient version");
+      }
+      if (count == 0) {
+        send_text_message(a.c, "$C7No dead NPC");
+      } else {
+        send_text_message_fmt(a.c, "$C7Revived {} NPC{}", count, (count == 1) ? "" : "s");
+      }
+    });
+
 // $create <name> [password] [difficulty]: create a new game directly from the
 // lobby, bypassing the PSO create-team dialog.
 // Difficulty is auto-detected: if token 2 parses as a difficulty keyword

@@ -309,6 +309,11 @@ asio::awaitable<GetPlayerInfoResult> send_get_player_info(std::shared_ptr<Client
 asio::awaitable<void> send_set_extended_player_info(
     std::shared_ptr<Client> c, std::shared_ptr<const PSOBBCharacterFile> ch);
 
+// Runs the ReviveNpcsDC client function, which revives the client's dead NPCs
+// (spawned via $npc) and returns how many were revived. DC v2 US only; throws
+// std::out_of_range if the function isn't available for the client's version.
+asio::awaitable<uint32_t> send_revive_npcs(std::shared_ptr<Client> c);
+
 void send_execute_item_trade(std::shared_ptr<Client> c, const std::vector<ItemData>& items);
 void send_execute_card_trade(
     std::shared_ptr<Client> c, const std::vector<std::pair<uint32_t, uint32_t>>& card_to_count);

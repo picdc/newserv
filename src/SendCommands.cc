@@ -2522,6 +2522,14 @@ asio::awaitable<void> send_set_extended_player_info(
   }
 }
 
+asio::awaitable<uint32_t> send_revive_npcs(std::shared_ptr<Client> c) {
+  co_await prepare_client_for_patches(c);
+  auto s = c->require_server_state();
+  auto fn = s->data->client_functions->get("ReviveNpcsDC", c->specific_version);
+  auto res = co_await send_function_call(c, fn);
+  co_return res.return_value.load();
+}
+
 void send_execute_item_trade(std::shared_ptr<Client> c, const std::vector<ItemData>& items) {
   auto s = c->require_server_state();
 
