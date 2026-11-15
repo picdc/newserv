@@ -3505,6 +3505,7 @@ b44d0f3e7ef234ba3d44d56c895faf91e5d6b39fffb777dde1e68940a702f9bc  ./maps/bb-v4/m
 b44d0f3e7ef234ba3d44d56c895faf91e5d6b39fffb777dde1e68940a702f9bc  ./maps/gc-v3/map_jungle01_02e.dat
 b44d0f3e7ef234ba3d44d56c895faf91e5d6b39fffb777dde1e68940a702f9bc  ./maps/xb-v3/map_jungle01_02e.dat
 b451d005b8c3bc3deedee3cb2a6678cbe1f58bfe1d1a590b4b4d5a349f7d6c65  ./quests/retrieval/q058-gc-e.bin.txt
+b46ef66047db76b12df67e8f5937fcdf86203649415366a75ee1058f782e4fe1  ./client-functions/NpcRevive.s
 b4b4df4997bd816af5dbab8e7c7596619c196955bb6c84d17c341d8a48b45ed9  ./maps/bb-v4/map_cave03_00_00_offe.dat
 b4b4df4997bd816af5dbab8e7c7596619c196955bb6c84d17c341d8a48b45ed9  ./maps/bb-v4/map_cave03_00_00e.dat
 b4b4df4997bd816af5dbab8e7c7596619c196955bb6c84d17c341d8a48b45ed9  ./maps/dc-v1/map_cave03_00_00e.dat
