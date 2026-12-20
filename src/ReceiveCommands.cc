@@ -5044,7 +5044,12 @@ static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::
 
     Episode episode = Episode::NONE;
     bool allow_v1 = false;
+    bool v25_ep2_solo = false;
     if (is_v1_or_v2(c->version()) && (c->version() != Version::GC_NTE)) {
+      // A modified DC v2 disc (sub_version 0x2A) sends 2 here when the player chose Episode 2. The server keeps the
+      // Episode 1 maps (it has none for these areas on v2) and only marks the game.
+      v25_ep2_solo = (c->version() == Version::DC_V2) && (cmd.episode == 2) &&
+          c->check_flag(Client::Flag::IS_CLIENT_CUSTOMIZATION);
       allow_v1 = (cmd.episode == 0);
       episode = Episode::EP1;
     } else if (client_is_ep3) {
@@ -5083,6 +5088,16 @@ static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::
     }
 
     game = create_game_generic(s, c, cmd.name.decode(c->language()), cmd.password.decode(c->language()), episode, mode, cmd.difficulty, allow_v1, watched_lobby);
+    if (game && v25_ep2_solo && (mode == GameMode::NORMAL)) {
+      game->set_flag(Lobby::Flag::V25_EP2_SOLO);
+      // The server cannot generate Episode 2 items for v2: the client does it
+      game->allowed_drop_modes &= (1 << static_cast<size_t>(ServerDropMode::DISABLED)) |
+          (1 << static_cast<size_t>(ServerDropMode::CLIENT));
+      if (game->drop_mode != ServerDropMode::DISABLED) {
+        game->drop_mode = ServerDropMode::CLIENT;
+      }
+      game->log.info_f("Episode 2 game for a modified DC v2 disc: closed to other players, client drops");
+    }
     if (game && (game->episode == Episode::EP3)) {
       game->ep3_ex_result_values = s->data->ep3_default_ex_values;
       if (spectators_forbidden) {

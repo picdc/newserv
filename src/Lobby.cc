@@ -622,7 +622,7 @@ Lobby::JoinError Lobby::join_error_for_client(std::shared_ptr<Client> c, const s
     if (this->check_flag(Flag::BATTLE_IN_PROGRESS)) {
       return JoinError::BATTLE_IN_PROGRESS;
     }
-    if (this->mode == GameMode::SOLO) {
+    if ((this->mode == GameMode::SOLO) || this->check_flag(Flag::V25_EP2_SOLO)) {
       return JoinError::SOLO;
     }
     if (!debug_enabled &&

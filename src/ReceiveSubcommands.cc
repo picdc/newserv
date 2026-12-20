@@ -2257,12 +2257,23 @@ static void on_box_or_enemy_item_drop_t(std::shared_ptr<Client> c, SubcommandMes
   std::shared_ptr<const MapState::EnemyState> ene_st;
   std::shared_ptr<const MapState::ObjectState> obj_st;
   std::string from_entity_str;
-  if (cmd.item.source_type == 1) {
-    ene_st = l->map_state->enemy_state_for_index(c->version(), cmd.item.floor, cmd.item.entity_index);
-    from_entity_str = std::format(" from E-{:03X}", ene_st->e_id);
-  } else {
-    obj_st = l->map_state->object_state_for_index(c->version(), cmd.item.floor, cmd.item.entity_index);
-    from_entity_str = std::format(" from K-{:03X}", obj_st->k_id);
+  try {
+    if (cmd.item.source_type == 1) {
+      ene_st = l->map_state->enemy_state_for_index(c->version(), cmd.item.floor, cmd.item.entity_index);
+      from_entity_str = std::format(" from E-{:03X}", ene_st->e_id);
+    } else {
+      obj_st = l->map_state->object_state_for_index(c->version(), cmd.item.floor, cmd.item.entity_index);
+      from_entity_str = std::format(" from K-{:03X}", obj_st->k_id);
+    }
+  } catch (const std::exception& e) {
+    // Episode 2 on a modified DC v2 disc: the entity is not in the server's map, but the item must still be tracked so
+    // that picking it up works on the server
+    if (!l->check_flag(Lobby::Flag::V25_EP2_SOLO)) {
+      throw;
+    }
+    ene_st = nullptr;
+    obj_st = nullptr;
+    from_entity_str = std::format(" from unknown entity {:04X}", cmd.item.entity_index);
   }
 
   ItemData item = cmd.item.item;
@@ -2270,7 +2281,15 @@ static void on_box_or_enemy_item_drop_t(std::shared_ptr<Client> c, SubcommandMes
   l->on_item_id_generated_externally(item.id);
   l->add_item(cmd.item.floor, item, cmd.item.pos, obj_st, ene_st, should_notify ? 0x100F : 0x000F);
 
-  auto name = s->data->describe_item(c->version(), item);
+  std::string name;
+  try {
+    name = s->data->describe_item(c->version(), item);
+  } catch (const std::exception& e) {
+    if (!l->check_flag(Lobby::Flag::V25_EP2_SOLO)) {
+      throw;
+    }
+    name = std::format("unknown item {}", item.hex());
+  }
   l->log.info_f("Player {} (leader) created floor item {:08X} ({}){} at {}:({:g}, {:g})",
       l->leader_id, item.id, name, from_entity_str, cmd.item.floor, cmd.item.pos.x, cmd.item.pos.z);
 
@@ -5945,7 +5964,22 @@ asio::awaitable<void> on_subcommand_multi(std::shared_ptr<Client> c, Channel::Me
       throw std::runtime_error("invalid subcommand");
     }
     SubcommandMessage sub_msg{.command = msg.command, .flag = msg.flag, .data = cmd_data, .size = cmd_size};
-    if (std::holds_alternative<SubcommandHandlerFn>(def->handler)) {
+    auto l = c->lobby.lock();
+    if (l && l->check_flag(Lobby::Flag::V25_EP2_SOLO)) {
+      // Episode 2 on a modified DC v2 disc: the server's map does not have these areas, so lookups of enemies, objects
+      // and drop requests can fail. The game has only one player, so there is nobody to keep in sync: log the error
+      // and forward the subcommand unchanged instead of disconnecting the player.
+      try {
+        if (std::holds_alternative<SubcommandHandlerFn>(def->handler)) {
+          std::get<SubcommandHandlerFn>(def->handler)(c, sub_msg);
+        } else {
+          co_await std::get<SubcommandHandlerCoro>(def->handler)(c, sub_msg);
+        }
+      } catch (const std::exception& e) {
+        c->log.warning_f("Ignored error in subcommand {:02X} (Episode 2 game): {}", header->subcommand, e.what());
+        forward_subcommand(c, sub_msg);
+      }
+    } else if (std::holds_alternative<SubcommandHandlerFn>(def->handler)) {
       std::get<SubcommandHandlerFn>(def->handler)(c, sub_msg);
     } else {
       co_await std::get<SubcommandHandlerCoro>(def->handler)(c, sub_msg);

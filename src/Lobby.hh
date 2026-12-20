@@ -81,6 +81,9 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
     START_BATTLE_PLAYER_IMMEDIATELY = 0x00010000,
     CANNOT_CHANGE_CHEAT_MODE        = 0x00020000,
     USE_CREATOR_SECTION_ID          = 0x00040000,
+    // DC v2 disc modified to play Episode 2 areas (sub_version 0x2A). The server has no map for these areas: the game is
+    // closed to other players and subcommands that reference unknown entities are forwarded instead of disconnecting.
+    V25_EP2_SOLO                    = 0x00080000,
     // Flags used only for lobbies
     PUBLIC                          = 0x01000000,
     DEFAULT                         = 0x02000000,
