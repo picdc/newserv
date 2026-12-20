@@ -2286,7 +2286,7 @@ ChatCommandDefinition cc_quest(
       for (size_t client_id = 0; client_id < l->max_clients; client_id++) {
         auto lc = l->clients[client_id];
         if (lc) {
-          if (!q->version(lc->version(), lc->language())) {
+          if (!lc->supports_quest(q) || !q->version(lc->version(), lc->language())) {
             throw precondition_failed("$C6Quest does not exist\nfor all players\' game\nversions");
           }
         }

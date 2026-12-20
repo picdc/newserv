@@ -2829,12 +2829,7 @@ static void on_10_quest_categories(std::shared_ptr<Client> c, uint32_t item_id) 
     std::shared_ptr<Lobby> l = c->lobby.lock();
     Episode episode = l ? l->episode : Episode::NONE;
     uint16_t version_flags = (1 << static_cast<size_t>(c->version())) | (l ? l->quest_version_flags() : 0);
-    QuestIndex::IncludeCondition include_condition = nullptr;
-    if (l && !c->login->account->check_flag(Account::Flag::DISABLE_QUEST_REQUIREMENTS)) {
-      include_condition = l->quest_include_condition();
-    }
-
-    const auto& quests = s->data->quest_index->filter(episode, version_flags, item_id, include_condition);
+    const auto& quests = s->data->quest_index->filter(episode, version_flags, item_id, c->quest_include_condition());
     send_quest_menu(c, quests, !l);
   }
 }
@@ -2878,7 +2873,7 @@ static void on_10_quest_menu(std::shared_ptr<Client> c, uint32_t item_id) {
     set_lobby_quest(l, q);
 
   } else {
-    auto vq = q->version(c->version(), c->language());
+    auto vq = c->supports_quest(q) ? q->version(c->version(), c->language()) : nullptr;
     if (!vq) {
       send_lobby_message_box(c, "$C7Quest does not exist\nfor this game version.");
       return;

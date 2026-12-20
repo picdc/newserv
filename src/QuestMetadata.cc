@@ -34,6 +34,10 @@ void QuestMetadata::apply_json_overrides(const phosg::JSON& json) {
   } catch (const std::out_of_range&) {
   }
   try {
+    this->client_customization_only = json.get_bool("ClientCustomizationOnly");
+  } catch (const std::out_of_range&) {
+  }
+  try {
     this->joinable = json.get_bool("Joinable");
   } catch (const std::out_of_range&) {
   }
@@ -206,6 +210,11 @@ void QuestMetadata::assert_compatible(const QuestMetadata& other) const {
     throw std::runtime_error(std::format(
         "quest version has a different enabled expression (existing: {}, new: {})", existing_str, new_str));
   }
+  if (this->client_customization_only != other.client_customization_only) {
+    throw std::runtime_error(std::format(
+        "quest version has a different client_customization_only state (existing: {}, new: {})",
+        this->client_customization_only ? "true" : "false", other.client_customization_only ? "true" : "false"));
+  }
   if (this->common_item_set_name != other.common_item_set_name) {
     throw std::runtime_error(std::format(
         "quest version has different common table name (existing: {}, new: {})",
@@ -281,6 +290,7 @@ phosg::JSON QuestMetadata::json() const {
       {"AllowedDropModes", this->allowed_drop_modes},
       {"DefaultDropMode", phosg::name_for_enum(this->default_drop_mode)},
       {"AllowStartFromChatCommand", this->allow_start_from_chat_command},
+      {"ClientCustomizationOnly", this->client_customization_only},
       {"LockStatusRegister", (this->lock_status_register >= 0) ? this->lock_status_register : phosg::JSON(nullptr)},
       {"EnemyEXPOverrides", std::move(enemy_exp_overrides_json)},
       {"CreateItemMasks", std::move(create_item_mask_entries_json)},

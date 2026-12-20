@@ -1608,11 +1608,7 @@ void send_quest_menu_bb(
 
 template <typename EntryT>
 void send_quest_categories_menu_t(std::shared_ptr<Client> c, QuestMenuType menu_type, Episode episode) {
-  QuestIndex::IncludeCondition include_condition = nullptr;
-  if (!c->login->account->check_flag(Account::Flag::DISABLE_QUEST_REQUIREMENTS)) {
-    auto l = c->lobby.lock();
-    include_condition = l ? l->quest_include_condition() : nullptr;
-  }
+  QuestIndex::IncludeCondition include_condition = c->quest_include_condition();
 
   uint16_t version_flags = (1 << static_cast<size_t>(c->version()));
   auto l = c->lobby.lock();

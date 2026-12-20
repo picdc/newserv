@@ -282,6 +282,12 @@ public:
 
   std::shared_ptr<const TeamIndex::Team> team() const;
 
+  // Returns true if this client is able to run the quest at all: there is a file for its version, and the quest isn't
+  // restricted to modified clients (or this is one). Unlike the conditions below, this can't be bypassed.
+  bool supports_quest(std::shared_ptr<const Quest> q) const;
+  // Returns the condition for showing quests to this client, in a game or (for download quests) outside of one.
+  QuestIndex::IncludeCondition quest_include_condition() const;
+
   bool evaluate_quest_availability_expression(
       std::shared_ptr<const ResourceDASM::Expression::Node> expr,
       std::shared_ptr<const Lobby> game,

@@ -365,6 +365,31 @@ std::shared_ptr<const TeamIndex::Team> Client::team() const {
   return team;
 }
 
+bool Client::supports_quest(std::shared_ptr<const Quest> q) const {
+  return q->has_version_any_language(this->version()) &&
+      (!q->meta.client_customization_only || this->check_flag(Flag::IS_CLIENT_CUSTOMIZATION));
+}
+
+QuestIndex::IncludeCondition Client::quest_include_condition() const {
+  auto l = this->lobby.lock();
+  if (l && !this->login->account->check_flag(Account::Flag::DISABLE_QUEST_REQUIREMENTS)) {
+    return l->quest_include_condition();
+  }
+  return [c = this->shared_from_this(), l](std::shared_ptr<const Quest> q) -> QuestIndex::IncludeState {
+    if (!c->supports_quest(q)) {
+      return QuestIndex::IncludeState::HIDDEN;
+    }
+    if (l) {
+      for (const auto& lc : l->clients) {
+        if (lc && !lc->supports_quest(q)) {
+          return QuestIndex::IncludeState::HIDDEN;
+        }
+      }
+    }
+    return QuestIndex::IncludeState::AVAILABLE;
+  };
+}
+
 bool Client::evaluate_quest_availability_expression(
     std::shared_ptr<const ResourceDASM::Expression::Node> expr,
     std::shared_ptr<const Lobby> game,
@@ -406,7 +431,7 @@ bool Client::can_see_quest(
     Difficulty difficulty,
     size_t num_players,
     bool v1_present) const {
-  if (!q->has_version_any_language(this->version())) {
+  if (!this->supports_quest(q)) {
     return false;
   }
   return this->evaluate_quest_availability_expression(
@@ -420,7 +445,7 @@ bool Client::can_play_quest(
     Difficulty difficulty,
     size_t num_players,
     bool v1_present) const {
-  if (!q->has_version_any_language(this->version())) {
+  if (!this->supports_quest(q)) {
     return false;
   }
   if ((q->meta.max_players > 0) && (num_players > q->meta.max_players)) {

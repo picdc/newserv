@@ -40,6 +40,12 @@
   // options are also used.
   // "AllowStartFromChatCommand": true,
 
+  // If this option is set, only modified clients (those which the server marks as IS_CLIENT_CUSTOMIZATION, such as our
+  // patched DC v2 disc) can see, start, join, or download this quest. Use this for quests that need content which
+  // isn't on the original discs. Unlike AvailableIf, this is also checked by $quest and for accounts that have the
+  // DISABLE_QUEST_REQUIREMENTS flag.
+  // "ClientCustomizationOnly": true,
+
   // If this field is specified, it overrides the default common item table for the duration of the quest. The common
   // item table name must begin with either "common-table-" or "ItemPT-", and the corresponding file should be in
   // system/tables/ and should be in .json, .afs, .gsl, or .gslb format. The file extension (.json, etc.) should not be

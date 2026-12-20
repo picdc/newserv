@@ -56,6 +56,7 @@ struct QuestMetadata {
   uint8_t allowed_drop_modes = 0x00; // 0 = use server default
   ServerDropMode default_drop_mode = ServerDropMode::CLIENT; // Ignored if allowed_drop_modes == 0
   bool allow_start_from_chat_command = false;
+  bool client_customization_only = false;
   int16_t lock_status_register = -1;
   std::unordered_map<uint32_t, uint32_t> enemy_exp_overrides;
   bool enable_schtserv_commands = false;
