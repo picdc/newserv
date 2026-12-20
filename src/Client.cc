@@ -93,6 +93,9 @@ void Client::set_flags_for_version(Version version, int64_t sub_version) {
       this->set_flag(Flag::NO_D6);
       this->set_flag(Flag::CAN_RECEIVE_ENABLE_B2_QUEST);
       break;
+    case 0x2A: // DCv2 US, modified disc ("V2.5"; not a Sega value)
+      this->set_flag(Flag::IS_CLIENT_CUSTOMIZATION);
+      [[fallthrough]];
     case 0x25: // DCv2 JP
     case 0x26: // DCv2 US and 08/2001
     case 0x27: // DCv2 EU 50Hz

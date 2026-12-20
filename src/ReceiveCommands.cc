@@ -782,7 +782,7 @@ static void set_console_client_flags(std::shared_ptr<Client> c, uint32_t sub_ver
           (c->specific_version == SPECIFIC_VERSION_DC_11_2000_PROTOTYPE)) {
         c->set_specific_version(SPECIFIC_VERSION_DC_V1_INDETERMINATE);
       }
-    } else if (sub_version <= 0x28) {
+    } else if ((sub_version <= 0x28) || (sub_version == 0x2A)) { // 2A = modified DCv2 disc; see Client.cc
       c->channel->version = Version::DC_V2;
       c->log.info_f("Game version changed to DC_V2");
       if (specific_version_is_indeterminate(c->specific_version)) {
