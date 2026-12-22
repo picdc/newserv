@@ -346,8 +346,12 @@ struct DataIndex {
   std::string describe_item(Version version, const ItemData& item, uint8_t flags = 0) const;
   ItemData parse_item_description(Version version, const std::string& description) const;
 
-  std::shared_ptr<const CommonItemSet> common_item_set(Version logic_version, std::shared_ptr<const Quest> q) const;
-  std::shared_ptr<const RareItemSet> rare_item_set(Version logic_version, std::shared_ptr<const Quest> q) const;
+  // is_dc_v25: game created by a modified DC v2 disc; its tables (ItemPT-dc-v25.afs, ItemRT-dc-v25.afs) are used if
+  // they are loaded
+  std::shared_ptr<const CommonItemSet> common_item_set(
+      Version logic_version, std::shared_ptr<const Quest> q, bool is_dc_v25 = false) const;
+  std::shared_ptr<const RareItemSet> rare_item_set(
+      Version logic_version, std::shared_ptr<const Quest> q, bool is_dc_v25 = false) const;
 
   const std::vector<uint32_t>& public_lobby_search_order(Version version, bool is_client_customization) const;
   inline const std::vector<uint32_t>& public_lobby_search_order(std::shared_ptr<const Client> c) const {

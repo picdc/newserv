@@ -823,6 +823,20 @@ AFSV2CommonItemSet::AFSV2CommonItemSet(
         this->tables.emplace(this->key_for_table(Episode::EP1, GameMode::SOLO, difficulty, section_id), table);
       }
     }
+
+    // A modified DC v2 disc ("V2.5") has 80 entries: the last 40 are for Episode 2, in the same order
+    if (pt_afs.num_entries() >= 80) {
+      for (Difficulty difficulty : ALL_DIFFICULTIES_V234) {
+        for (size_t section_id = 0; section_id < 10; section_id++) {
+          auto entry = pt_afs.get(40 + static_cast<size_t>(difficulty) * 10 + section_id);
+          phosg::StringReader r(entry.first, entry.second);
+          auto table = std::make_shared<Table>(r, false, false, Episode::EP2);
+          this->tables.emplace(this->key_for_table(Episode::EP2, GameMode::NORMAL, difficulty, section_id), table);
+          this->tables.emplace(this->key_for_table(Episode::EP2, GameMode::BATTLE, difficulty, section_id), table);
+          this->tables.emplace(this->key_for_table(Episode::EP2, GameMode::SOLO, difficulty, section_id), table);
+        }
+      }
+    }
   }
 
   // ItemCT AFS files also have 40 entries, but only the 0th, 10th, 20th, and 30th are used (section_id is ignored)

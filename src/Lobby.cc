@@ -215,14 +215,19 @@ void Lobby::create_item_creator(Version logic_version) {
   if (effective_section_id >= 10) {
     effective_section_id = 0x00;
   }
+  // Games of a modified DC v2 disc ("V2.5") use the tables copied from that disc, if they are loaded
+  bool is_dc_v25 = this->check_flag(Flag::V25) && (logic_version == Version::DC_V2);
+  auto item_parameter_table = (is_dc_v25 && s->data->item_parameter_table_dc_v25)
+      ? s->data->item_parameter_table_dc_v25
+      : s->data->item_parameter_table(logic_version);
   this->item_creator = std::make_shared<ItemCreator>(
-      s->data->common_item_set(logic_version, this->quest),
-      s->data->rare_item_set(logic_version, this->quest),
+      s->data->common_item_set(logic_version, this->quest, is_dc_v25),
+      s->data->rare_item_set(logic_version, this->quest, is_dc_v25),
       s->data->armor_random_set,
       s->data->tool_random_set,
       s->data->weapon_random_set(this->difficulty),
       s->data->tekker_adjustment_set,
-      s->data->item_parameter_table(logic_version),
+      item_parameter_table,
       s->data->item_stack_limits(logic_version),
       (this->mode == GameMode::SOLO) ? GameMode::NORMAL : this->mode,
       this->difficulty,

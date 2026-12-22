@@ -237,6 +237,13 @@ RareItemSet::RareItemSet(const AFSArchive& afs, bool is_v1) {
               this->key_for_params(mode, Episode::EP1, difficulty, section_id), rel.as_collection(Episode::EP1));
         } catch (const std::out_of_range&) {
         }
+        // A modified DC v2 disc ("V2.5") has 80 entries: the last 40 are for Episode 2, in the same order
+        if (afs.num_entries() >= 80) {
+          size_t index = 40 + static_cast<size_t>(difficulty) * 10 + section_id;
+          ParsedRELData rel(afs.get_reader(index), false, is_v1);
+          this->collections.emplace(
+              this->key_for_params(mode, Episode::EP2, difficulty, section_id), rel.as_collection(Episode::EP2));
+        }
       }
     }
   }
