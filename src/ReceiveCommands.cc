@@ -5093,13 +5093,19 @@ static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::
     game = create_game_generic(s, c, cmd.name.decode(c->language()), cmd.password.decode(c->language()), episode, mode, cmd.difficulty, allow_v1, watched_lobby);
     if (game && v25_ep2_solo && (mode == GameMode::NORMAL)) {
       game->set_flag(Lobby::Flag::V25_EP2_SOLO);
-      // The server cannot generate Episode 2 items for v2: the client does it
-      game->allowed_drop_modes &= (1 << static_cast<size_t>(ServerDropMode::DISABLED)) |
-          (1 << static_cast<size_t>(ServerDropMode::CLIENT));
+      // The client generates the items by default. The server can do it only with the disc's tables (ItemPT-dc-v25
+      // and ItemRT-dc-v25, with their Episode 2 entries); without them, only client drops are allowed.
+      bool has_v25_tables = s->data->common_item_sets.count("ItemPT-dc-v25") &&
+          s->data->rare_item_sets.count("ItemRT-dc-v25");
+      if (!has_v25_tables) {
+        game->allowed_drop_modes &= (1 << static_cast<size_t>(ServerDropMode::DISABLED)) |
+            (1 << static_cast<size_t>(ServerDropMode::CLIENT));
+      }
       if (game->drop_mode != ServerDropMode::DISABLED) {
         game->drop_mode = ServerDropMode::CLIENT;
       }
-      game->log.info_f("Episode 2 game for a modified DC v2 disc: closed to other players, client drops");
+      game->log.info_f("Episode 2 game for a modified DC v2 disc: closed to other players, client drops{}",
+          has_v25_tables ? " (server drops allowed)" : "");
     }
     if (game && (game->episode == Episode::EP3)) {
       game->ep3_ex_result_values = s->data->ep3_default_ex_values;

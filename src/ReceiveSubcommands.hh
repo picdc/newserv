@@ -27,6 +27,10 @@ struct DropReconcileResult {
   uint8_t effective_area = 0;
   bool should_drop = true;
   bool ignore_def = true;
+  // Episode 2 game of a modified DC v2 disc: the server has no map, so the type and area come from the request and
+  // the client's entity index is used as is
+  bool v25_mapless = false;
+  bool v25_mapless_is_box = false;
 };
 
 DropReconcileResult reconcile_drop_request_with_map(

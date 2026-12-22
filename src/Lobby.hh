@@ -107,6 +107,9 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
   std::array<uint32_t, 12> next_item_id_for_client;
   uint32_t next_game_item_id = 0xCC000000;
   std::vector<FloorItemManager> floor_item_managers;
+  // Episode 2 games of a modified DC v2 disc: (floor << 17) | (is_box << 16) | entity_index of entities that have
+  // already had their drop check (the server has no map for these areas)
+  std::unordered_set<uint32_t> v25_ep2_drop_checked;
   std::shared_ptr<const MapState::RareEnemyRates> rare_enemy_rates;
   std::shared_ptr<MapState> map_state; // Always null for lobbies, never null for games
   Variations variations;

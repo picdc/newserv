@@ -3055,6 +3055,66 @@ DropReconcileResult reconcile_drop_request_with_map(
   return res;
 }
 
+// Drop area of each floor in Episode 2 free play on the modified DC v2 disc (floor numbers chosen by the disc; 0 = no
+// drops). The disc sends area 0x12 for all of these floors, so the server cannot use the area from the request.
+static uint8_t v25_ep2_area_for_floor(uint8_t floor) {
+  static constexpr std::array<uint8_t, 0x12> data = {
+      0x00, // 00 => Pioneer 2
+      0x13, // 01 => VR Temple Alpha
+      0x14, // 02 => VR Temple Beta
+      0x15, // 03 => VR Spaceship Alpha
+      0x16, // 04 => VR Spaceship Beta
+      0x17, // 05 => Central Control Area
+      0x18, // 06 => Jungle North
+      0x19, // 07 => Jungle South
+      0x1A, // 08 => Mountain
+      0x1B, // 09 => Seaside
+      0x00, // 0A => (unused)
+      0x00, // 0B => (unused)
+      0x1E, // 0C => Gal Gryphon
+      0x00, // 0D => (unused)
+      0x20, // 0E => Barba Ray
+      0x00, // 0F => Lobby
+      0x21, // 10 => Gol Dragon
+      0x00, // 11 => (unused)
+  };
+  return (floor < data.size()) ? data[floor] : 0x00;
+}
+
+static DropReconcileResult reconcile_v25_ep2_drop_request(
+    std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, const G_SpecializableItemDropRequest_6xA2& cmd) {
+  DropReconcileResult res;
+  res.v25_mapless = true;
+  res.v25_mapless_is_box = (cmd.rt_index == 0x30);
+  res.ignore_def = true; // The request has no box parameters: fixed-content boxes give a random item
+  res.effective_area = v25_ep2_area_for_floor(cmd.floor);
+  if (res.effective_area == 0) {
+    c->log.warning_f("No Episode 2 drop area for floor {:02X}; no item", cmd.floor);
+    res.should_drop = false;
+    return res;
+  }
+  if (!res.v25_mapless_is_box) {
+    const auto& types = enemy_types_for_rare_table_index(Episode::EP2, cmd.rt_index);
+    if (types.empty()) {
+      c->log.warning_f("No Episode 2 enemy has rt_index {:02X}; no item", cmd.rt_index);
+      res.should_drop = false;
+      return res;
+    }
+    // All the enemy types with the same rt_index use the same table entries
+    res.effective_enemy_type = types[0];
+  }
+  uint32_t key = (static_cast<uint32_t>(cmd.floor) << 17) | (res.v25_mapless_is_box ? 0x10000 : 0) | cmd.entity_index;
+  if (!l->v25_ep2_drop_checked.emplace(key).second) {
+    c->log.info_f("Drop check has already occurred for {} {:04X} on floor {:02X}; skipping it",
+        res.v25_mapless_is_box ? "box" : "enemy", cmd.entity_index, cmd.floor);
+    res.should_drop = false;
+  }
+  c->log.info_f("Episode 2 drop check for {} {:04X} (floor {:02X}, rt_index {:02X}, type {}, area {:02X})",
+      res.v25_mapless_is_box ? "box" : "enemy", cmd.entity_index, cmd.floor, cmd.rt_index,
+      phosg::name_for_enum(res.effective_enemy_type), res.effective_area);
+  return res;
+}
+
 static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   auto s = c->require_server_state();
   auto l = c->require_lobby();
@@ -3065,7 +3125,11 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
   // Note: We always call reconcile_drop_request_with_map, even in client drop mode, so that we can correctly mark
   // enemies and objects as having dropped their items in persistent games.
   G_SpecializableItemDropRequest_6xA2 cmd = normalize_drop_request(msg.data, msg.size);
-  auto rec = reconcile_drop_request_with_map(c, cmd, l->difficulty, l->event, l->map_state, true);
+  // Episode 2 free play on a modified DC v2 disc: the server's map is the Episode 1 one, so it is not used. (In a
+  // quest, the server has the quest's map.)
+  auto rec = (l->check_flag(Lobby::Flag::V25_EP2_SOLO) && !l->quest)
+      ? reconcile_v25_ep2_drop_request(c, l, cmd)
+      : reconcile_drop_request_with_map(c, cmd, l->difficulty, l->event, l->map_state, true);
 
   ServerDropMode drop_mode = l->drop_mode;
   switch (drop_mode) {
@@ -3095,7 +3159,15 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
   if (rec.should_drop) {
     auto generate_item_for_client = [&](std::shared_ptr<Client> c) -> ItemCreator::DropResult {
       bool force_rare = c->check_flag(Client::Flag::ALL_RARES_ENABLED);
-      if (rec.obj_st) {
+      if (rec.v25_mapless) {
+        if (rec.v25_mapless_is_box) {
+          l->log.info_f("Creating item from Episode 2 box {:04X} (area {:02X})", cmd.entity_index, rec.effective_area);
+          return l->item_creator->on_box_item_drop(rec.effective_area, force_rare);
+        } else {
+          l->log.info_f("Creating item from Episode 2 enemy {:04X} (area {:02X})", cmd.entity_index, rec.effective_area);
+          return l->item_creator->on_monster_item_drop(rec.effective_enemy_type, rec.effective_area, force_rare);
+        }
+      } else if (rec.obj_st) {
         if (!rec.obj_st->super_obj) {
           throw std::runtime_error(std::format("Object {:04X} has no super object", cmd.entity_index));
         } else if (rec.ignore_def) {
@@ -3125,7 +3197,9 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
     };
 
     auto get_entity_index = [&](Version v) -> uint16_t {
-      if (rec.obj_st) {
+      if (rec.v25_mapless) {
+        return cmd.entity_index;
+      } else if (rec.obj_st) {
         return l->map_state->index_for_object_state(v, rec.obj_st);
       } else if (rec.ref_ene_st) {
         return l->map_state->index_for_enemy_state(v, rec.ref_ene_st);
@@ -3148,13 +3222,13 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
           l->log.info_f("Entity {:04X} (area {:02X}) created item {}", cmd.entity_index, rec.effective_area, name);
           if (drop_mode == ServerDropMode::SERVER_DUPLICATE) {
             for (const auto& lc : l->clients) {
-              if (lc && (rec.obj_st || (lc->floor == cmd.floor))) {
+              if (lc && (rec.obj_st || rec.v25_mapless_is_box || (lc->floor == cmd.floor))) {
                 res.item.id = l->generate_item_id(0xFF);
                 l->log.info_f("Creating item {:08X} at {:02X}:{:g},{:g} for {}",
                     res.item.id, cmd.floor, cmd.pos.x, cmd.pos.z, lc->channel->name);
                 l->add_item(cmd.floor, res.item, cmd.pos, rec.obj_st, rec.ref_ene_st, 0x1000 | (1 << lc->lobby_client_id));
                 send_drop_item_to_channel(
-                    s, lc->channel, res.item, rec.obj_st ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
+                    s, lc->channel, res.item, (rec.obj_st || rec.v25_mapless_is_box) ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
                 send_item_notification_if_needed(lc, res.item, res.is_from_rare_table);
               }
             }
@@ -3167,7 +3241,7 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
             for (auto lc : l->clients) {
               if (lc) {
                 send_drop_item_to_channel(
-                    s, lc->channel, res.item, rec.obj_st ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
+                    s, lc->channel, res.item, (rec.obj_st || rec.v25_mapless_is_box) ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
                 send_item_notification_if_needed(lc, res.item, res.is_from_rare_table);
               }
             }
@@ -3177,7 +3251,7 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
       }
       case ServerDropMode::SERVER_PRIVATE: {
         for (const auto& lc : l->clients) {
-          if (lc && (rec.obj_st || (lc->floor == cmd.floor))) {
+          if (lc && (rec.obj_st || rec.v25_mapless_is_box || (lc->floor == cmd.floor))) {
             auto res = generate_item_for_client(lc);
             if (res.item.empty()) {
               l->log.info_f("No item was created for {}", lc->channel->name);
@@ -3189,7 +3263,7 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
                   res.item.id, cmd.floor, cmd.pos.x, cmd.pos.z, lc->channel->name);
               l->add_item(cmd.floor, res.item, cmd.pos, rec.obj_st, rec.ref_ene_st, 0x1000 | (1 << lc->lobby_client_id));
               send_drop_item_to_channel(
-                  s, lc->channel, res.item, rec.obj_st ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
+                  s, lc->channel, res.item, (rec.obj_st || rec.v25_mapless_is_box) ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
               send_item_notification_if_needed(lc, res.item, res.is_from_rare_table);
             }
           }
@@ -3257,7 +3331,9 @@ static void on_set_quest_flag(std::shared_ptr<Client> c, SubcommandMessage& msg)
 
   forward_subcommand(c, msg);
 
-  if (l->drop_mode != ServerDropMode::DISABLED) {
+  // Episode 2 games of a modified DC v2 disc: the server's floor => area table is the Episode 1 one (floor 0E would be
+  // Dark Falz), and the disc's bosses send their own drop requests
+  if ((l->drop_mode != ServerDropMode::DISABLED) && !l->check_flag(Lobby::Flag::V25_EP2_SOLO)) {
     EnemyType boss_enemy_type = EnemyType::NONE;
     uint8_t area = l->area_for_floor(c->version(), c->floor);
     if (area == 0x0E) {
