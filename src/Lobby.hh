@@ -84,6 +84,8 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
     // DC v2 disc modified to play Episode 2 areas (sub_version 0x2A). The server has no map for these areas: the game is
     // closed to other players and subcommands that reference unknown entities are forwarded instead of disconnecting.
     V25_EP2_SOLO                    = 0x00080000,
+    // Any game created by a modified DC v2 disc (sub_version 0x2A), Episode 1 included
+    V25                             = 0x00100000,
     // Flags used only for lobbies
     PUBLIC                          = 0x01000000,
     DEFAULT                         = 0x02000000,

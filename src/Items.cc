@@ -26,13 +26,17 @@ void player_use_item(std::shared_ptr<Client> c, size_t item_index, std::shared_p
     // Nothing to do (it should be deleted)
 
   } else if ((primary_identifier & 0xFFFF0000) == 0x03020000) { // Technique disk
-    auto item_parameter_table = s->data->item_parameter_table(c->version());
-    uint8_t max_level = item_parameter_table->get_max_tech_level(player->disp.visual.sh.char_class, item.data.data1[4]);
-    if (max_level == 0xFF) {
-      throw std::runtime_error("technique not valid for character class");
-    }
-    if (item.data.data1[2] > max_level) {
-      throw std::runtime_error("technique level too high");
+    // The modified DC v2 disc applies its own class limits (they depend on how the disc was built), so the server only
+    // checks them for other versions
+    if (!c->is_dc_v25()) {
+      auto item_parameter_table = s->data->item_parameter_table(c->version());
+      uint8_t max_level = item_parameter_table->get_max_tech_level(player->disp.visual.sh.char_class, item.data.data1[4]);
+      if (max_level == 0xFF) {
+        throw std::runtime_error("technique not valid for character class");
+      }
+      if (item.data.data1[2] > max_level) {
+        throw std::runtime_error("technique level too high");
+      }
     }
     player->set_technique_level(item.data.data1[4], item.data.data1[2]);
 
@@ -43,7 +47,7 @@ void player_use_item(std::shared_ptr<Client> c, size_t item_index, std::shared_p
 
     auto& weapon = player->inventory.items[player->inventory.find_equipped_item(EquipSlot::WEAPON)];
     // Only enforce grind limits on BB, since the server doesn't have direct control over inventories on other versions
-    auto item_parameter_table = s->data->item_parameter_table(c->version());
+    auto item_parameter_table = s->data->item_parameter_table_for_client(c);
     auto weapon_def = item_parameter_table->get_weapon(weapon.data.data1[1], weapon.data.data1[2]);
     if (is_v4 && (weapon.data.data1[3] >= weapon_def.max_grind)) {
       throw std::runtime_error("weapon already at maximum grind");
@@ -179,7 +183,7 @@ void player_use_item(std::shared_ptr<Client> c, size_t item_index, std::shared_p
 
   } else if ((primary_identifier & 0xFFFF0000) == 0x03150000) {
     // Christmas Present, etc. - use unwrap_table + probabilities therein
-    auto item_parameter_table = s->data->item_parameter_table(c->version());
+    auto item_parameter_table = s->data->item_parameter_table_for_client(c);
     auto table = item_parameter_table->get_event_items(item.data.data1[2]);
     size_t sum = 0;
     for (size_t z = 0; z < table.second; z++) {
@@ -237,7 +241,7 @@ void player_use_item(std::shared_ptr<Client> c, size_t item_index, std::shared_p
       if (!(inv_item.flags & 0x00000008)) {
         continue;
       }
-      auto item_parameter_table = s->data->item_parameter_table(c->version());
+      auto item_parameter_table = s->data->item_parameter_table_for_client(c);
       const auto* combo = item_parameter_table->get_item_combination(item.data, inv_item.data);
       if (!combo) {
         continue;
@@ -281,7 +285,12 @@ void player_use_item(std::shared_ptr<Client> c, size_t item_index, std::shared_p
       inv_item.flags &= (~8); // Unequip it
     }
     if (!combo_applied) {
-      throw std::runtime_error("no combinations apply");
+      if (!c->is_dc_v25()) {
+        throw std::runtime_error("no combinations apply");
+      }
+      // The modified DC v2 disc has tools that the server does not know (their effects are in the game's code); the
+      // client deletes the used item with a 6x29 afterward
+      c->log.info_f("Item {} has no known effect for the modified DC v2 disc; leaving it to the client", item.data.hex());
     }
   }
 
@@ -514,7 +523,7 @@ void player_feed_mag(std::shared_ptr<Client> c, size_t mag_item_index, size_t fe
   apply_mag_feed_result(
       player->inventory.items[mag_item_index].data,
       player->inventory.items[fed_item_index].data,
-      s->data->item_parameter_table(c->version()),
+      s->data->item_parameter_table_for_client(c),
       s->data->mag_metadata_table(c->version()),
       player->disp.visual.sh.char_class,
       player->disp.visual.sh.section_id,

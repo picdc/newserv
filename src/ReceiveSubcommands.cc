@@ -2193,7 +2193,18 @@ static void on_buy_shop_item(std::shared_ptr<Client> c, SubcommandMessage& msg) 
   l->on_item_id_generated_externally(item.id);
   p->add_item(item, *s->data->item_stack_limits(c->version()));
 
-  size_t price = s->data->item_parameter_table(c->version())->price_for_item(item);
+  size_t price = 0;
+  if (c->is_dc_v25()) {
+    // The modified DC v2 disc sells items that the original v2 table does not have, at its own prices. The item is
+    // already in the client's inventory: keep the player connected even if the price is unknown.
+    try {
+      price = s->data->item_parameter_table_for_client(c)->price_for_item(item);
+    } catch (const std::exception& e) {
+      l->log.warning_f("Price of item {} is unknown for the modified DC v2 disc: {}", item.hex(), e.what());
+    }
+  } else {
+    price = s->data->item_parameter_table(c->version())->price_for_item(item);
+  }
   p->remove_meseta(price, c->version() != Version::BB_V4);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
@@ -2215,8 +2226,18 @@ void send_item_notification_if_needed(std::shared_ptr<Client> c, const ItemData&
     case Client::ItemDropNotificationMode::NOTHING:
       break;
     case Client::ItemDropNotificationMode::RARES_ONLY:
-      should_notify = (is_from_rare_table || (item.data1[0] == 0x03)) &&
-          s->data->item_parameter_table(c->version())->is_item_rare(item);
+      if (is_from_rare_table || (item.data1[0] == 0x03)) {
+        if (c->is_dc_v25()) {
+          // The modified DC v2 disc has items that the original v2 table does not know
+          try {
+            should_notify = s->data->item_parameter_table_for_client(c)->is_item_rare(item);
+          } catch (const std::exception& e) {
+            c->log.warning_f("Cannot tell whether item {} is rare: {}", item.hex(), e.what());
+          }
+        } else {
+          should_notify = s->data->item_parameter_table(c->version())->is_item_rare(item);
+        }
+      }
       should_include_rare_header = true;
       break;
     case Client::ItemDropNotificationMode::ALL_ITEMS:
@@ -2496,7 +2517,18 @@ static void on_use_item(std::shared_ptr<Client> c, SubcommandMessage& msg) {
     const auto& item = p->inventory.items[index].data;
     name = s->data->describe_item(c->version(), item);
   }
-  player_use_item(c, index, l->rand_crypt);
+  if (c->is_dc_v25()) {
+    // The modified DC v2 disc has items and rules that the server does not know. The client has already used the
+    // item: keep the player connected and forward the command, even if the server's copy of the inventory is wrong.
+    try {
+      player_use_item(c, index, l->rand_crypt);
+    } catch (const std::exception& e) {
+      l->log.warning_f("Player {} used item {:08X} ({}) on a modified DC v2 disc; server inventory not updated: {}",
+          c->lobby_client_id, cmd.item_id, name, e.what());
+    }
+  } else {
+    player_use_item(c, index, l->rand_crypt);
+  }
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
     l->log.info_f("Player {} used item {}:{:08X} ({})", c->lobby_client_id, cmd.header.client_id, cmd.item_id, name);
@@ -2527,7 +2559,17 @@ static void on_feed_mag(std::shared_ptr<Client> c, SubcommandMessage& msg) {
     const auto& mag_item = p->inventory.items[mag_index].data;
     mag_name = s->data->describe_item(c->version(), mag_item);
   }
-  player_feed_mag(c, mag_index, fed_index);
+  if (c->is_dc_v25()) {
+    // See on_use_item
+    try {
+      player_feed_mag(c, mag_index, fed_index);
+    } catch (const std::exception& e) {
+      l->log.warning_f("Player {} fed item {:08X} ({}) to mag {:08X} ({}) on a modified DC v2 disc; server inventory not updated: {}",
+          c->lobby_client_id, cmd.fed_item_id, fed_name, cmd.mag_item_id, mag_name, e.what());
+    }
+  } else {
+    player_feed_mag(c, mag_index, fed_index);
+  }
 
   // On BB, the player only sends a 6x28; on other versions, the player sends a 6x29 immediately after to destroy the
   // fed item. So on BB, we should remove the fed item here, but on other versions, we allow the following 6x29 command
@@ -5965,7 +6007,11 @@ asio::awaitable<void> on_subcommand_multi(std::shared_ptr<Client> c, Channel::Me
     }
     SubcommandMessage sub_msg{.command = msg.command, .flag = msg.flag, .data = cmd_data, .size = cmd_size};
     auto l = c->lobby.lock();
-    if (l && l->check_flag(Lobby::Flag::V25_EP2_SOLO)) {
+    // Item commands from a modified DC v2 disc (6x27 use, 6x28 feed mag, 6x5E buy): the client has already done the
+    // action with items that the server may not know, or with an inventory that differs from the server's copy
+    bool is_v25_item_command = c->is_dc_v25() &&
+        ((header->subcommand == 0x27) || (header->subcommand == 0x28) || (header->subcommand == 0x5E));
+    if (l && (l->check_flag(Lobby::Flag::V25_EP2_SOLO) || is_v25_item_command)) {
       // Episode 2 on a modified DC v2 disc: the server's map does not have these areas, so lookups of enemies, objects
       // and drop requests can fail. The game has only one player, so there is nobody to keep in sync: log the error
       // and forward the subcommand unchanged instead of disconnecting the player.
@@ -5976,7 +6022,8 @@ asio::awaitable<void> on_subcommand_multi(std::shared_ptr<Client> c, Channel::Me
           co_await std::get<SubcommandHandlerCoro>(def->handler)(c, sub_msg);
         }
       } catch (const std::exception& e) {
-        c->log.warning_f("Ignored error in subcommand {:02X} (Episode 2 game): {}", header->subcommand, e.what());
+        c->log.warning_f("Ignored error in subcommand {:02X} ({}): {}", header->subcommand,
+            l->check_flag(Lobby::Flag::V25_EP2_SOLO) ? "Episode 2 game" : "modified DC v2 disc", e.what());
         forward_subcommand(c, sub_msg);
       }
     } else if (std::holds_alternative<SubcommandHandlerFn>(def->handler)) {

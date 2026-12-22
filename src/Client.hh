@@ -244,6 +244,11 @@ public:
   inline Version version() const {
     return this->channel->version;
   }
+  // Modified DC v2 disc ("V2.5", sub_version 0x2A; see Client.cc). It has items, techniques and rules that the
+  // original v2 tables do not know.
+  inline bool is_dc_v25() const {
+    return (this->version() == Version::DC_V2) && this->check_flag(Flag::IS_CLIENT_CUSTOMIZATION);
+  }
   inline Language language() const {
     return this->channel->language;
   }

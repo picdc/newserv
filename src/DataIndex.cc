@@ -258,6 +258,13 @@ std::shared_ptr<const ItemParameterTable> DataIndex::item_parameter_table(Versio
   return ret;
 }
 
+std::shared_ptr<const ItemParameterTable> DataIndex::item_parameter_table_for_client(std::shared_ptr<const Client> c) const {
+  if (c->is_dc_v25() && this->item_parameter_table_dc_v25) {
+    return this->item_parameter_table_dc_v25;
+  }
+  return this->item_parameter_table(c->version());
+}
+
 std::shared_ptr<const ItemParameterTable> DataIndex::item_parameter_table_for_encode(Version version) const {
   return this->item_parameter_table(is_v1(version) ? Version::PC_V2 : version);
 }
@@ -1905,6 +1912,13 @@ void DataIndex::load_item_definitions() {
   auto json = phosg::JSON::parse(phosg::load_file("system/tables/translation-table.json"));
   auto new_item_translation_table = std::make_shared<ItemTranslationTable>(json, new_item_parameter_tables);
 
+  std::shared_ptr<const ItemParameterTable> new_table_dc_v25;
+  if (std::filesystem::is_regular_file("system/tables/ItemPMT-dc-v25.prs")) {
+    config_log.info_f("Loading DC V2.5 item definition table");
+    auto data = std::make_shared<std::string>(prs_decompress(phosg::load_file("system/tables/ItemPMT-dc-v25.prs")));
+    new_table_dc_v25 = ItemParameterTable::from_binary(data, Version::DC_V2);
+  }
+
   config_log.info_f("Creating DC NTE mag metadata table");
   auto new_table_dc_nte = MagMetadataTable::from_binary(nullptr, Version::DC_NTE);
   config_log.info_f("Loading DC 11/2000 mag metadata table");
@@ -1925,6 +1939,7 @@ void DataIndex::load_item_definitions() {
 
   this->item_parameter_tables = std::move(new_item_parameter_tables);
   this->item_translation_table = std::move(new_item_translation_table);
+  this->item_parameter_table_dc_v25 = std::move(new_table_dc_v25);
   this->mag_metadata_table_dc_nte = std::move(new_table_dc_nte);
   this->mag_metadata_table_dc_11_2000 = std::move(new_table_11_2000);
   this->mag_metadata_table_v1 = std::move(new_table_v1);

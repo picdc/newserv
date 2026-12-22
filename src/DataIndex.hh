@@ -215,6 +215,9 @@ struct DataIndex {
   std::shared_ptr<const TekkerAdjustmentSet> tekker_adjustment_set;
   std::array<std::shared_ptr<const ItemParameterTable>, NUM_VERSIONS> item_parameter_tables;
   std::shared_ptr<const ItemTranslationTable> item_translation_table;
+  // Item table of the modified DC v2 disc ("V2.5"), from system/tables/ItemPMT-dc-v25.prs (copied from the disc image;
+  // optional). It is not part of the translation table: it has codes that no other version has.
+  std::shared_ptr<const ItemParameterTable> item_parameter_table_dc_v25;
   std::array<std::shared_ptr<const ItemData::StackLimits>, NUM_VERSIONS> item_stack_limits_tables;
   size_t bb_max_bank_items = 200;
   size_t bb_max_bank_meseta = 999999;
@@ -334,6 +337,8 @@ struct DataIndex {
   std::shared_ptr<const LevelTable> level_table(Version version) const;
   std::shared_ptr<const ItemParameterTable> item_parameter_table(Version version) const;
   std::shared_ptr<const ItemParameterTable> item_parameter_table_for_encode(Version version) const;
+  // Same as item_parameter_table, but returns the V2.5 table for a modified DC v2 disc when it is loaded
+  std::shared_ptr<const ItemParameterTable> item_parameter_table_for_client(std::shared_ptr<const Client> c) const;
   std::shared_ptr<const MagMetadataTable> mag_metadata_table(Version version) const;
   std::shared_ptr<const ItemData::StackLimits> item_stack_limits(Version version) const;
   std::shared_ptr<const ItemNameIndex> item_name_index_opt(Version version) const; // Returns null if missing
