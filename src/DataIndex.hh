@@ -218,6 +218,19 @@ struct DataIndex {
   // Item table of the modified DC v2 disc ("V2.5"), from system/tables/ItemPMT-dc-v25.prs (copied from the disc image;
   // optional). It is not part of the translation table: it has codes that no other version has.
   std::shared_ptr<const ItemParameterTable> item_parameter_table_dc_v25;
+  // Boxes of Episode 2 free play on the modified DC v2 disc, for all of the disc's floor variations, from
+  // system/maps/dc-v25-ep2/ (files copied from the disc image; optional). The disc chooses these variations itself
+  // (the server's are for Episode 1), so a box is found by its floor, room and world position.
+  struct V25Ep2Box {
+    uint8_t floor = 0;
+    uint8_t layout = 0;
+    uint8_t entities = 0;
+    uint16_t index = 0; // In the floor's object list
+    float world_x = 0.0f;
+    float world_z = 0.0f;
+    MapFile::ObjectSetEntry set_entry;
+  };
+  std::shared_ptr<const std::vector<V25Ep2Box>> v25_ep2_boxes;
   std::array<std::shared_ptr<const ItemData::StackLimits>, NUM_VERSIONS> item_stack_limits_tables;
   size_t bb_max_bank_items = 200;
   size_t bb_max_bank_meseta = 999999;
@@ -402,6 +415,7 @@ struct DataIndex {
   void load_bb_system_defaults();
   void load_patch_indexes();
   void load_maps();
+  void load_v25_ep2_maps();
   void load_battle_params();
   void load_level_tables();
   void load_text_index();

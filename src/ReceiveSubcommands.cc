@@ -2909,6 +2909,7 @@ G_SpecializableItemDropRequest_6xA2 normalize_drop_request(const void* data, siz
     cmd.floor = in_cmd.floor;
     cmd.rt_index = in_cmd.rt_index;
     cmd.pos = in_cmd.pos;
+    cmd.room = in_cmd.room;
     cmd.ignore_def = in_cmd.ignore_def;
     cmd.effective_area = in_cmd.effective_area;
   } else {
@@ -2918,6 +2919,7 @@ G_SpecializableItemDropRequest_6xA2 normalize_drop_request(const void* data, siz
     cmd.floor = in_cmd.floor;
     cmd.rt_index = in_cmd.rt_index;
     cmd.pos = in_cmd.pos;
+    cmd.room = in_cmd.room;
     cmd.ignore_def = in_cmd.ignore_def;
     cmd.effective_area = in_cmd.floor;
   }
@@ -3086,14 +3088,48 @@ static DropReconcileResult reconcile_v25_ep2_drop_request(
   DropReconcileResult res;
   res.v25_mapless = true;
   res.v25_mapless_is_box = (cmd.rt_index == 0x30);
-  res.ignore_def = true; // The request has no box parameters: fixed-content boxes give a random item
+  res.ignore_def = true; // Without the disc's maps, fixed-content boxes give a random item (the request has no params)
   res.effective_area = v25_ep2_area_for_floor(cmd.floor);
   if (res.effective_area == 0) {
     c->log.warning_f("No Episode 2 drop area for floor {:02X}; no item", cmd.floor);
     res.should_drop = false;
     return res;
   }
-  if (!res.v25_mapless_is_box) {
+  if (res.v25_mapless_is_box) {
+    // The disc chooses the floor variations itself, so the box is found by floor, room and world position among the
+    // boxes of all variations of the floor (the closest one, within 2 units)
+    auto boxes = c->require_server_state()->data->v25_ep2_boxes;
+    if (!boxes) {
+      c->log.warning_f("No Episode 2 maps for modified DC v2 discs (system/maps/dc-v25-ep2); box {:04X} gives a random item",
+          cmd.entity_index);
+    } else {
+      float best_dist2 = 4.0f;
+      for (const auto& box : *boxes) {
+        if ((box.floor == cmd.floor) && (box.set_entry.room == cmd.room)) {
+          float dx = box.world_x - cmd.pos.x, dz = box.world_z - cmd.pos.z;
+          float dist2 = dx * dx + dz * dz;
+          if (dist2 < best_dist2) {
+            best_dist2 = dist2;
+            res.v25_box = box;
+          }
+        }
+      }
+      if (!res.v25_box) {
+        c->log.warning_f("Box {:04X} (floor {:02X}, room {:04X}, {:g},{:g}) is not in the Episode 2 maps; random item",
+            cmd.entity_index, cmd.floor, cmd.room, cmd.pos.x, cmd.pos.z);
+      } else {
+        const auto& se = res.v25_box->set_entry;
+        // Same rules as reconcile_drop_request_with_map (TObjContainerBase and its subclasses)
+        res.ignore_def = (se.base_type == 0x038D) ? (floor(se.param1) != 2.0) : (se.param1 > 0.0);
+        c->log.info_f("Episode 2 box {:04X} is object {:03X} of floor {:02X} variation {}-{} ({}; ignore_def={})",
+            cmd.entity_index, res.v25_box->index, cmd.floor, res.v25_box->layout, res.v25_box->entities,
+            MapFile::name_for_object_type(se.base_type, Version::DC_V2), res.ignore_def);
+        if ((cmd.ignore_def != 0) != res.ignore_def) {
+          c->log.warning_f("ignore_def value {} from client does not match the map", cmd.ignore_def);
+        }
+      }
+    }
+  } else {
     const auto& types = enemy_types_for_rare_table_index(Episode::EP2, cmd.rt_index);
     if (types.empty()) {
       c->log.warning_f("No Episode 2 enemy has rt_index {:02X}; no item", cmd.rt_index);
@@ -3160,7 +3196,13 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
     auto generate_item_for_client = [&](std::shared_ptr<Client> c) -> ItemCreator::DropResult {
       bool force_rare = c->check_flag(Client::Flag::ALL_RARES_ENABLED);
       if (rec.v25_mapless) {
-        if (rec.v25_mapless_is_box) {
+        if (rec.v25_mapless_is_box && rec.v25_box && !rec.ignore_def) {
+          const auto& se = rec.v25_box->set_entry;
+          l->log.info_f("Creating item from Episode 2 box {:04X} (area {:02X}; specialized with {:g} {:08X} {:08X} {:08X})",
+              cmd.entity_index, rec.effective_area, se.param3, se.param4, se.param5, se.param6);
+          return l->item_creator->on_specialized_box_item_drop(
+              rec.effective_area, se.param3, se.param4, se.param5, se.param6);
+        } else if (rec.v25_mapless_is_box) {
           l->log.info_f("Creating item from Episode 2 box {:04X} (area {:02X})", cmd.entity_index, rec.effective_area);
           return l->item_creator->on_box_item_drop(rec.effective_area, force_rare);
         } else {

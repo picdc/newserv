@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include <optional>
+
 #include "Client.hh"
 #include "CommandFormats.hh"
 #include "Lobby.hh"
@@ -31,6 +33,8 @@ struct DropReconcileResult {
   // the client's entity index is used as is
   bool v25_mapless = false;
   bool v25_mapless_is_box = false;
+  // Box found in the disc's Episode 2 maps (DataIndex::v25_ep2_boxes): its parameters, for fixed contents
+  std::optional<DataIndex::V25Ep2Box> v25_box;
 };
 
 DropReconcileResult reconcile_drop_request_with_map(

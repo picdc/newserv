@@ -1519,6 +1519,88 @@ void DataIndex::load_maps() {
   this->room_layout_index = new_room_layout_index;
   this->supermap_for_source_hash_sum.clear();
   this->supermap_for_free_play_key.clear();
+
+  this->load_v25_ep2_maps();
+}
+
+// Room table of an area's n.rel file: the REL root has the room count (16 bits) and, at +8, the offset of the room
+// entries (0x3C bytes each: room ID, position, then rotation angles)
+static std::unordered_map<uint32_t, RoomLayoutIndex::Room> parse_v25_ep2_rooms(const std::string& data) {
+  phosg::StringReader r(data);
+  const auto& footer = r.pget<RELFileFooterT<false>>(r.size() - sizeof(RELFileFooterT<false>));
+  uint16_t count = r.pget_u16l(footer.root_offset);
+  uint32_t entries_offset = r.pget_u32l(footer.root_offset + 8);
+  std::unordered_map<uint32_t, RoomLayoutIndex::Room> ret;
+  for (size_t z = 0; z < count; z++) {
+    auto er = r.sub(entries_offset + z * 0x3C, 0x1C);
+    uint32_t room_id = er.get_u32l();
+    if (room_id == 0xFFFFFFFF) {
+      continue;
+    }
+    auto& room = ret[room_id];
+    room.position.x = er.get_f32l();
+    room.position.y = er.get_f32l();
+    room.position.z = er.get_f32l();
+    room.angle.x = er.get_s32l();
+    room.angle.y = er.get_s32l();
+    room.angle.z = er.get_s32l();
+  }
+  return ret;
+}
+
+void DataIndex::load_v25_ep2_maps() {
+  static const std::string dir = "system/maps/dc-v25-ep2/";
+  this->v25_ep2_boxes = nullptr;
+  if (!std::filesystem::is_regular_file(dir + "setdatae2.rel")) {
+    config_log.info_f("Episode 2 maps for modified DC v2 discs are not present");
+    return;
+  }
+  try {
+    SetDataTable sdt(Version::DC_V2, phosg::load_file(dir + "setdatae2.rel"));
+    auto boxes = std::make_shared<std::vector<V25Ep2Box>>();
+    size_t num_files = 0, num_fixed = 0;
+    const auto& floors = sdt.all_entries();
+    // Floor 0 (Pioneer 2 or the Lab) has no drops
+    for (size_t fl = 1; fl < std::min<size_t>(floors.size(), 0x12); fl++) {
+      for (size_t layout = 0; layout < floors[fl].size(); layout++) {
+        for (size_t entities = 0; entities < floors[fl][layout].size(); entities++) {
+          const auto& e = floors[fl][layout][entities];
+          auto objects_data = phosg::load_file(dir + e.object_list_basename + "o.dat");
+          auto rooms = parse_v25_ep2_rooms(phosg::load_file(dir + e.area_setup_filename + "n.rel"));
+          num_files += 2;
+          const auto* entries = reinterpret_cast<const MapFile::ObjectSetEntry*>(objects_data.data());
+          size_t count = objects_data.size() / sizeof(MapFile::ObjectSetEntry);
+          for (size_t z = 0; z < count; z++) {
+            const auto& set_entry = entries[z];
+            uint16_t type = set_entry.base_type;
+            if ((type != 0x0092) && (type != 0x0161) && (type != 0x0203) && (type != 0x038D)) {
+              continue;
+            }
+            const auto& room = rooms.at(set_entry.room);
+            // Room-relative position => world position (rotation around Y, then the room's offset)
+            double a = room.angle.y * (2.0 * M_PI / 65536.0);
+            double c = cos(a), s = sin(a);
+            auto& box = boxes->emplace_back();
+            box.floor = fl;
+            box.layout = layout;
+            box.entities = entities;
+            box.index = z;
+            box.world_x = room.position.x + c * set_entry.pos.x + s * set_entry.pos.z;
+            box.world_z = room.position.z - s * set_entry.pos.x + c * set_entry.pos.z;
+            box.set_entry = set_entry;
+            if ((type == 0x038D) ? (floor(set_entry.param1) == 2.0) : (set_entry.param1 <= 0.0)) {
+              num_fixed++;
+            }
+          }
+        }
+      }
+    }
+    config_log.info_f("Loaded Episode 2 maps for modified DC v2 discs: {} files, {} boxes ({} with fixed contents)",
+        num_files, boxes->size(), num_fixed);
+    this->v25_ep2_boxes = std::move(boxes);
+  } catch (const std::exception& e) {
+    config_log.warning_f("Cannot load Episode 2 maps for modified DC v2 discs: {}", e.what());
+  }
 }
 
 std::shared_ptr<const SuperMap> DataIndex::get_free_play_supermap(

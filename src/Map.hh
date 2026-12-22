@@ -93,6 +93,10 @@ public:
       Episode episode, GameMode mode, uint8_t floor, uint32_t layout, uint32_t entities, FilenameType type) const;
 
   std::string str() const;
+  // Indexes are [floor][variation1][variation2], as in the file
+  inline const std::vector<std::vector<std::vector<SetEntry>>>& all_entries() const {
+    return this->entries;
+  }
 
 private:
   template <bool BE>
