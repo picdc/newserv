@@ -876,6 +876,9 @@ void DataIndex::load_config_early() {
       if ((v == Version::DC_NTE) || (v == Version::DC_11_2000)) {
         this->item_stack_limits_tables[v_s] = std::make_shared<ItemData::StackLimits>(
             v, ItemData::StackLimits::DEFAULT_TOOL_LIMITS_DC_NTE, 999999);
+      } else if (v == Version::DC_V2) {
+        this->item_stack_limits_tables[v_s] = std::make_shared<ItemData::StackLimits>(
+            v, ItemData::StackLimits::DEFAULT_TOOL_LIMITS_DC_V2, 999999);
       } else if (v_s < static_cast<size_t>(Version::GC_NTE)) {
         this->item_stack_limits_tables[v_s] = std::make_shared<ItemData::StackLimits>(
             v, ItemData::StackLimits::DEFAULT_TOOL_LIMITS_V1_V2, 999999);

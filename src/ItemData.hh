@@ -72,6 +72,7 @@ struct ItemData {
 
     static const std::vector<uint8_t> DEFAULT_TOOL_LIMITS_DC_NTE; // Also for 11/2000
     static const std::vector<uint8_t> DEFAULT_TOOL_LIMITS_V1_V2;
+    static const std::vector<uint8_t> DEFAULT_TOOL_LIMITS_DC_V2;
     static const std::vector<uint8_t> DEFAULT_TOOL_LIMITS_V3_V4;
 
     static const StackLimits DEFAULT_STACK_LIMITS_DC_NTE;

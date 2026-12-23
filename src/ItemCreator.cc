@@ -730,14 +730,17 @@ void ItemCreator::generate_common_tool_variances(ItemData& item, uint8_t area) {
   auto pt = this->pt(area);
   uint8_t table_index = this->table_index_for_area(area);
 
-  uint32_t tool_class = this->get_rand_from_weighted_tables_2d_vertical(pt->tool_class_prob_table, table_index);
+  uint8_t tool_class = this->get_rand_from_weighted_tables_2d_vertical(pt->tool_class_prob_table, table_index);
+  bool is_v25_photon_drop = false;
   if ((!is_v1_or_v2(this->logic_version) || (this->logic_version == Version::GC_NTE)) && (tool_class == 0x1A)) {
     tool_class = 0x73;
   } else if ((this->logic_version == Version::DC_V2) && (tool_class == 0x1A)) {
-    // Modified DC v2 discs (sub_version 2A) use v3 ItemPT tables, and make the same substitution. Their Photon Drop is
-    // 030E42; the original v2 item table has no such tool, and the original v2 ItemPT tables never choose this class.
+    // Modified DC v2 discs (sub_version 2A) use v3 ItemPT tables, and make the same substitution. They have the v3 photon
+    // tools at the v3 codes (0310xx); the original v2 item table has no such class, and the original v2 ItemPT tables
+    // never choose this one.
     try {
-      tool_class = this->item_parameter_table->get_tool(0x0E, 0x42).id;
+      this->item_parameter_table->get_tool(0x10, 0x00);
+      is_v25_photon_drop = true;
     } catch (const std::out_of_range&) {
     }
   }
@@ -749,7 +752,9 @@ void ItemCreator::generate_common_tool_variances(ItemData& item, uint8_t area) {
     // sometimes ItemCreator tries to generate it. The original implementation just generates no item when that
     // happens, so we do the same here.
     try {
-      auto data = this->item_parameter_table->find_tool_by_id(tool_class);
+      auto data = is_v25_photon_drop
+          ? std::make_pair<uint8_t, uint8_t>(0x10, 0x00)
+          : this->item_parameter_table->find_tool_by_id(tool_class);
       item.data1[0] = 0x03;
       item.data1[1] = data.first;
       item.data1[2] = data.second;
