@@ -730,9 +730,16 @@ void ItemCreator::generate_common_tool_variances(ItemData& item, uint8_t area) {
   auto pt = this->pt(area);
   uint8_t table_index = this->table_index_for_area(area);
 
-  uint8_t tool_class = this->get_rand_from_weighted_tables_2d_vertical(pt->tool_class_prob_table, table_index);
+  uint32_t tool_class = this->get_rand_from_weighted_tables_2d_vertical(pt->tool_class_prob_table, table_index);
   if ((!is_v1_or_v2(this->logic_version) || (this->logic_version == Version::GC_NTE)) && (tool_class == 0x1A)) {
     tool_class = 0x73;
+  } else if ((this->logic_version == Version::DC_V2) && (tool_class == 0x1A)) {
+    // Modified DC v2 discs (sub_version 2A) use v3 ItemPT tables, and make the same substitution. Their Photon Drop is
+    // 030E42; the original v2 item table has no such tool, and the original v2 ItemPT tables never choose this class.
+    try {
+      tool_class = this->item_parameter_table->get_tool(0x0E, 0x42).id;
+    } catch (const std::out_of_range&) {
+    }
   }
   this->log.info_f("Generating tool with class {:02X}", tool_class);
 
