@@ -165,7 +165,7 @@ struct PlayerVisualConfigSharedT {
     this->npc_saved_proportion_y = 0.0;
   }
 
-  void enforce_lobby_join_limits_for_version(Version v) {
+  void enforce_lobby_join_limits_for_version(Version v, bool has_v3_classes = false) {
     struct ClassMaxes {
       uint16_t costume;
       uint16_t skin;
@@ -225,42 +225,14 @@ struct PlayerVisualConfigSharedT {
       this->extra_model = 0;
       this->validation_flags &= 0xFD;
     } else if (is_v1_or_v2(v)) {
-      // V1/V2 have fewer classes, so we'll substitute some here
-      switch (this->char_class) {
-        case 0: // HUmar
-        case 1: // HUnewearl
-        case 2: // HUcast
-        case 3: // RAmar
-        case 4: // RAcast
-        case 5: // RAcaseal
-        case 6: // FOmarl
-        case 7: // FOnewm
-        case 8: // FOnewearl
-        case 12: // V3 custom 1
-        case 13: // V3 custom 2
-          break;
-        case 9: // HUcaseal
-          this->char_class = 5; // HUcaseal -> RAcaseal
-          break;
-        case 10: // FOmar
-          this->char_class = 0; // FOmar -> HUmar
-          break;
-        case 11: // RAmarl
-          this->char_class = 1; // RAmarl -> HUnewearl
-          break;
-        case 14: // V2 custom 1 / V3 custom 3
-        case 15: // V2 custom 2 / V3 custom 4
-        case 16: // V2 custom 3 / V3 custom 5
-        case 17: // V2 custom 4 / V3 custom 6
-        case 18: // V2 custom 5 / V3 custom 7
-          this->char_class -= 5;
-          break;
-        default:
-          this->char_class = 0; // Invalid classes -> HUmar
-      }
+      // V1/V2 have fewer classes, so we'll substitute some here (unless the client's disc has the V3 classes)
+      this->char_class = char_class_for_v1_v2(this->char_class, has_v3_classes);
 
       this->version = std::min<uint8_t>(this->version, is_v1(v) ? 0 : 2);
-      maxes = &v1_v2_class_maxes[this->char_class];
+      // Modified discs that have the V3 classes also have all of their V3 costumes and skins
+      maxes = (has_v3_classes && (this->char_class >= 9) && (this->char_class < 12))
+          ? &v3_v4_class_maxes[this->char_class]
+          : &v1_v2_class_maxes[this->char_class];
 
     } else {
       if (this->char_class >= 19) {
@@ -327,8 +299,8 @@ struct PlayerVisualConfigV123T {
     return ret;
   }
 
-  void enforce_lobby_join_limits_for_version(Version v) {
-    this->sh.enforce_lobby_join_limits_for_version(v);
+  void enforce_lobby_join_limits_for_version(Version v, bool has_v3_classes = false) {
+    this->sh.enforce_lobby_join_limits_for_version(v, has_v3_classes);
     this->name.clear_after_bytes(0x0C);
   }
 
@@ -343,8 +315,8 @@ struct PlayerVisualConfigV4 {
   /* 50 */ pstring<TextEncoding::UTF16_ALWAYS_MARKED, 0x10> name;
   /* 70 */
 
-  void enforce_lobby_join_limits_for_version(Version v) {
-    this->sh.enforce_lobby_join_limits_for_version(v);
+  void enforce_lobby_join_limits_for_version(Version v, bool has_v3_classes = false) {
+    this->sh.enforce_lobby_join_limits_for_version(v, has_v3_classes);
     this->guild_card_number.clear_after_bytes(0x0C);
   }
   void apply_dressing_room(const PlayerVisualConfigV4& new_visual);
@@ -375,8 +347,8 @@ struct PlayerDispDataV123T {
   /* BC */ parray<uint8_t, 0x14> technique_levels_v1;
   /* D0 */
 
-  void enforce_lobby_join_limits_for_version(Version v) {
-    this->visual.enforce_lobby_join_limits_for_version(v);
+  void enforce_lobby_join_limits_for_version(Version v, bool has_v3_classes = false) {
+    this->visual.enforce_lobby_join_limits_for_version(v, has_v3_classes);
   }
 
   PlayerDispDataV4 to_v4(Language to_language, Language from_language) const;
@@ -402,8 +374,8 @@ struct PlayerDispDataV4 {
   /* 017C */ parray<uint8_t, 0x14> technique_levels_v1;
   /* 0190 */
 
-  void enforce_lobby_join_limits_for_version(Version v) {
-    this->visual.sh.enforce_lobby_join_limits_for_version(v);
+  void enforce_lobby_join_limits_for_version(Version v, bool has_v3_classes = false) {
+    this->visual.sh.enforce_lobby_join_limits_for_version(v, has_v3_classes);
     this->visual.name.clear_after_bytes(0x18); // 12 characters
   }
 

@@ -1179,7 +1179,7 @@ void Client::load_all_files() {
 }
 
 void Client::update_character_data_after_load(std::shared_ptr<PSOBBCharacterFile> charfile) {
-  charfile->import_tethealla_material_usage(this->require_server_state()->data->level_table(this->version()));
+  charfile->import_tethealla_material_usage(this->require_server_state()->data->level_table_for_client(this->shared_from_this()));
 
   Language lang = this->language();
   this->log.info_f("Overriding language fields in save files with {}", name_for_language(lang));

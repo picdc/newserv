@@ -1358,6 +1358,11 @@ void send_guild_card(std::shared_ptr<Client> c, std::shared_ptr<Client> source) 
       ? source->login->xb_license->user_id
       : (0xAE00000000000000ULL | source->login->account->account_id);
 
+  uint8_t char_class = source_p->disp.visual.sh.char_class;
+  if (is_v1_or_v2(c->version()) && (c->version() != Version::GC_NTE)) {
+    char_class = char_class_for_v1_v2(char_class, c->is_dc_v25());
+  }
+
   send_guild_card(
       c->channel,
       source->login->account->account_id,
@@ -1367,7 +1372,7 @@ void send_guild_card(std::shared_ptr<Client> c, std::shared_ptr<Client> source) 
       source_p->guild_card.description.decode(source->language()),
       source->language(),
       source_p->disp.visual.sh.section_id,
-      source_p->disp.visual.sh.char_class);
+      char_class);
 }
 
 template <typename EntryT>
@@ -2181,7 +2186,7 @@ void send_join_lobby_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std:
       e.disp = convert_player_disp_data<DispDataT>(*lc->v1_v2_last_reported_disp, c->language(), lp->inventory.language);
     } else {
       e.disp = convert_player_disp_data<DispDataT>(lp->disp, c->language(), lp->inventory.language);
-      e.disp.enforce_lobby_join_limits_for_version(c->version());
+      e.disp.enforce_lobby_join_limits_for_version(c->version(), c->is_dc_v25());
       uint32_t name_color = s->data->name_color_for_client(lc);
       if (name_color) {
         e.disp.visual.sh.name_color = name_color;
@@ -2302,7 +2307,7 @@ void send_join_lobby_dc_nte(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l,
       e.disp = convert_player_disp_data<PlayerDispDataV123>(*lc->v1_v2_last_reported_disp, c->language(), lp->inventory.language);
     } else {
       e.disp = convert_player_disp_data<PlayerDispDataV123>(lp->disp, c->language(), lp->inventory.language);
-      e.disp.enforce_lobby_join_limits_for_version(c->version());
+      e.disp.enforce_lobby_join_limits_for_version(c->version(), c->is_dc_v25());
       uint32_t name_color = s->data->name_color_for_client(lc);
       if (name_color) {
         e.disp.visual.sh.name_color = name_color;
@@ -3108,7 +3113,7 @@ void send_game_player_state(std::shared_ptr<Client> to_c, std::shared_ptr<Client
     case Version::DC_V2:
     case Version::PC_NTE:
     case Version::PC_V2:
-      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_dc_pc(s, to_c->version()));
+      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_dc_pc(s, to_c->version(), to_c->is_dc_v25()));
       break;
     case Version::GC_NTE:
     case Version::GC_V3:

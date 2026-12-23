@@ -203,6 +203,7 @@ struct DataIndex {
   std::shared_ptr<const QuestOpcodeIndex> quest_opcodes;
   std::shared_ptr<const QuestIndex> quest_index;
   std::shared_ptr<const LevelTable> level_table_v1_v2;
+  std::shared_ptr<const LevelTable> level_table_dc_v25; // V1/V2 table, with HUcaseal, FOmar and RAmarl from V3
   std::shared_ptr<const LevelTable> level_table_v3;
   std::shared_ptr<const LevelTable> level_table_v4;
   std::shared_ptr<const BattleParamsIndex> battle_params;
@@ -348,6 +349,7 @@ struct DataIndex {
   }
 
   std::shared_ptr<const LevelTable> level_table(Version version) const;
+  std::shared_ptr<const LevelTable> level_table_for_client(std::shared_ptr<const Client> c) const;
   std::shared_ptr<const ItemParameterTable> item_parameter_table(Version version) const;
   std::shared_ptr<const ItemParameterTable> item_parameter_table_for_encode(Version version) const;
   // Same as item_parameter_table, but returns the V2.5 table for a modified DC v2 disc when it is loaded

@@ -668,6 +668,25 @@ size_t FloorDefinition::limit_for_episode(Episode ep) {
   }
 }
 
+uint8_t char_class_for_v1_v2(uint8_t char_class, bool has_v3_classes) {
+  switch (char_class) {
+    case 9: // HUcaseal -> HUcast
+      return has_v3_classes ? 9 : 2;
+    case 10: // FOmar -> FOnewm
+      return has_v3_classes ? 10 : 7;
+    case 11: // RAmarl -> RAmar
+      return has_v3_classes ? 11 : 3;
+    case 14: // V2 custom 1 / V3 custom 3
+    case 15: // V2 custom 2 / V3 custom 4
+    case 16: // V2 custom 3 / V3 custom 5
+    case 17: // V2 custom 4 / V3 custom 6
+    case 18: // V2 custom 5 / V3 custom 7
+      return char_class - 5;
+    default: // 12 and 13 are V3 custom 1 and 2; invalid classes -> HUmar
+      return (char_class < 14) ? char_class : 0;
+  }
+}
+
 uint32_t class_flags_for_class(uint8_t char_class) {
   static constexpr uint8_t flags[12] = {0x25, 0x2A, 0x31, 0x45, 0x51, 0x52, 0x86, 0x89, 0x8A, 0x32, 0x85, 0x46};
   if (char_class >= 12) {

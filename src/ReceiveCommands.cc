@@ -2432,7 +2432,7 @@ static void on_quest_loaded(std::shared_ptr<Lobby> l) {
         lc->change_bank(lc->bb_character_index);
       }
       lc->create_challenge_overlay(
-          lc->version(), l->quest->meta.challenge_template_index, s->data->level_table(lc->version()));
+          lc->version(), l->quest->meta.challenge_template_index, s->data->level_table_for_client(lc));
       lc->log.info_f("Created challenge overlay");
       l->assign_inventory_and_bank_item_ids(lc, true);
 
@@ -2440,7 +2440,7 @@ static void on_quest_loaded(std::shared_ptr<Lobby> l) {
       if (is_v4(lc->version())) {
         lc->change_bank(lc->bb_character_index);
       }
-      lc->create_battle_overlay(l->quest->meta.battle_rules, s->data->level_table(lc->version()));
+      lc->create_battle_overlay(l->quest->meta.battle_rules, s->data->level_table_for_client(lc));
       lc->log.info_f("Created battle overlay");
     }
   }
@@ -4333,7 +4333,7 @@ static asio::awaitable<void> on_DF_BB(std::shared_ptr<Client> c, Channel::Messag
           if (is_v4(lc->version())) {
             lc->change_bank(lc->bb_character_index);
           }
-          lc->create_challenge_overlay(lc->version(), l->quest->meta.challenge_template_index, s->data->level_table(lc->version()));
+          lc->create_challenge_overlay(lc->version(), l->quest->meta.challenge_template_index, s->data->level_table_for_client(lc));
           lc->log.info_f("Created challenge overlay");
           l->assign_inventory_and_bank_item_ids(lc, true);
         }

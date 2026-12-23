@@ -250,6 +250,10 @@ std::shared_ptr<const LevelTable> DataIndex::level_table(Version version) const 
   }
 }
 
+std::shared_ptr<const LevelTable> DataIndex::level_table_for_client(std::shared_ptr<const Client> c) const {
+  return c->is_dc_v25() ? this->level_table_dc_v25 : this->level_table(c->version());
+}
+
 std::shared_ptr<const ItemParameterTable> DataIndex::item_parameter_table(Version version) const {
   auto ret = this->item_parameter_tables.at(static_cast<size_t>(version));
   if (ret == nullptr) {
@@ -1725,10 +1729,18 @@ void DataIndex::load_battle_params() {
 
 void DataIndex::load_level_tables() {
   config_log.info_f("Loading level tables");
-  this->level_table_v1_v2 = std::make_shared<JSONLevelTable>(phosg::JSON::parse(phosg::load_file(
-      "system/tables/level-table-v1-v2.json")));
-  this->level_table_v3 = std::make_shared<JSONLevelTable>(phosg::JSON::parse(phosg::load_file(
-      "system/tables/level-table-v3.json")));
+  auto v1_v2_json = phosg::JSON::parse(phosg::load_file("system/tables/level-table-v1-v2.json"));
+  auto v3_json = phosg::JSON::parse(phosg::load_file("system/tables/level-table-v3.json"));
+  this->level_table_v1_v2 = std::make_shared<JSONLevelTable>(v1_v2_json);
+  this->level_table_v3 = std::make_shared<JSONLevelTable>(v3_json);
+  for (const char* key : {"BaseStats", "MaxStats", "LevelDeltas"}) {
+    auto& dest = v1_v2_json.at(key).as_list();
+    auto& src = v3_json.at(key).as_list();
+    for (size_t char_class = dest.size(); char_class < 12; char_class++) {
+      dest.emplace_back(std::move(src.at(char_class)));
+    }
+  }
+  this->level_table_dc_v25 = std::make_shared<JSONLevelTable>(v1_v2_json);
   this->level_table_v4 = std::make_shared<JSONLevelTable>(phosg::JSON::parse(phosg::load_file(
       "system/tables/level-table-v4.json")));
 }

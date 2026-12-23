@@ -1015,7 +1015,8 @@ G_SyncPlayerDispAndInventory_DC112000_6x70 Parsed6x70Data::as_dc_112000(std::sha
   return ret;
 }
 
-G_SyncPlayerDispAndInventory_DC_PC_6x70 Parsed6x70Data::as_dc_pc(std::shared_ptr<ServerState> s, Version to_version) const {
+G_SyncPlayerDispAndInventory_DC_PC_6x70 Parsed6x70Data::as_dc_pc(
+    std::shared_ptr<ServerState> s, Version to_version, bool to_dc_v25) const {
   G_SyncPlayerDispAndInventory_DC_PC_6x70 ret;
   ret.base = this->base_v1(false);
   ret.visual.name.encode(this->name, this->language);
@@ -1030,7 +1031,7 @@ G_SyncPlayerDispAndInventory_DC_PC_6x70 Parsed6x70Data::as_dc_pc(std::shared_ptr
   ret.items = this->items;
   transcode_inventory_items(
       ret.items, ret.num_items, this->item_version, to_version, s->data->item_parameter_table_for_encode(to_version));
-  ret.visual.sh.enforce_lobby_join_limits_for_version(to_version);
+  ret.visual.sh.enforce_lobby_join_limits_for_version(to_version, to_dc_v25);
   return ret;
 }
 
@@ -4220,7 +4221,7 @@ static void add_player_exp(std::shared_ptr<Client> c, uint32_t exp, uint16_t fro
 
   bool leveled_up = false;
   do {
-    const auto& level = s->data->level_table(c->version())->stats_delta_for_level(p->disp.visual.sh.char_class, p->disp.stats.level + 1);
+    const auto& level = s->data->level_table_for_client(c)->stats_delta_for_level(p->disp.visual.sh.char_class, p->disp.stats.level + 1);
     if (p->disp.stats.exp >= level.exp) {
       leveled_up = true;
       level.apply(p->disp.stats.char_stats);
@@ -4947,7 +4948,7 @@ static void on_battle_restart_bb(std::shared_ptr<Client> c, SubcommandMessage& m
       if (is_v4(lc->version())) {
         lc->change_bank(lc->bb_character_index);
       }
-      lc->create_battle_overlay(new_rules, s->data->level_table(c->version()));
+      lc->create_battle_overlay(new_rules, s->data->level_table_for_client(lc));
     }
   }
   l->map_state->reset();
@@ -4985,7 +4986,7 @@ static void on_battle_level_up_bb(std::shared_ptr<Client> c, SubcommandMessage& 
     auto lp = lc->character_file();
     uint32_t target_level = std::min<uint32_t>(lp->disp.stats.level + cmd.num_levels, 199);
     uint32_t before_exp = lp->disp.stats.exp;
-    s->data->level_table(lc->version())->advance_to_level(lp->disp.stats, target_level, lp->disp.visual.sh.char_class);
+    s->data->level_table_for_client(lc)->advance_to_level(lp->disp.stats, target_level, lp->disp.visual.sh.char_class);
     if ((lp->disp.stats.exp > before_exp) && (lc->version() == Version::BB_V4)) {
       send_give_experience(lc, lp->disp.stats.exp - before_exp, 0xFFFF);
       send_level_up(lc);
@@ -5091,7 +5092,7 @@ static void on_challenge_mode_retry_or_quit(std::shared_ptr<Client> c, Subcomman
           if (is_v4(lc->version())) {
             lc->change_bank(lc->bb_character_index);
           }
-          lc->create_challenge_overlay(lc->version(), l->quest->meta.challenge_template_index, s->data->level_table(c->version()));
+          lc->create_challenge_overlay(lc->version(), l->quest->meta.challenge_template_index, s->data->level_table_for_client(lc));
           lc->log.info_f("Created challenge overlay");
           l->assign_inventory_and_bank_item_ids(lc, true);
         }

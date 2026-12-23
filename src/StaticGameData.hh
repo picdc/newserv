@@ -127,6 +127,10 @@ struct FloorDefinition {
 };
 
 uint32_t class_flags_for_class(uint8_t char_class);
+// Returns the class that a V1/V2 client should see for a player of the given class. Original V1/V2 discs do not have
+// HUcaseal, FOmar, or RAmarl, so a class of the same type is used instead; has_v3_classes is true for modified discs
+// that do have them.
+uint8_t char_class_for_v1_v2(uint8_t char_class, bool has_v3_classes = false);
 
 char char_for_challenge_rank(uint8_t rank);
 

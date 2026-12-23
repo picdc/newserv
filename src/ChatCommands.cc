@@ -535,13 +535,13 @@ static asio::awaitable<void> server_command_bbchar_savechar(const Args& a, bool 
     // Client sent 61; generate a BB-format player from the information we have and save that instead
     if (ch.character) {
       auto bb_player = PSOBBCharacterFile::create_from_config(
-          a.c->login->account->account_id, a.c->language(), ch.character->disp.visual, s->data->level_table(a.c->version()));
+          a.c->login->account->account_id, a.c->language(), ch.character->disp.visual, s->data->level_table_for_client(a.c));
       bb_player->disp.visual.sh.version = 4;
       bb_player->disp.visual.sh.name_color_checksum = 0x00000000;
       bb_player->inventory = ch.character->inventory;
       // Before V3, player stats can't be correctly computed from other fields because material usage isn't stored
       // anywhere. For these versions, we have to trust the stats field from the player's data.
-      auto level_table = s->data->level_table(a.c->version());
+      auto level_table = s->data->level_table_for_client(a.c);
       if (is_v1_or_v2(a.c->version())) {
         bb_player->disp.stats = ch.character->disp.stats;
         bb_player->import_tethealla_material_usage(level_table);
@@ -941,7 +941,7 @@ ChatCommandDefinition cc_edit(
           p->disp.stats.exp = std::stoul(tokens.at(1));
         } else if (tokens.at(0) == "level" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
           p->disp.stats.level = std::stoul(tokens.at(1)) - 1;
-          p->recompute_stats(s->data->level_table(a.c->version()), true);
+          p->recompute_stats(s->data->level_table_for_client(a.c), true);
         } else if (((tokens.at(0) == "material") || (tokens.at(0) == "mat")) && !is_v1_or_v2(a.c->version()) && (cheats_allowed || !s->data->cheat_flags.reset_materials)) {
           if (tokens.at(1) == "reset") {
             const auto& which = tokens.at(2);
@@ -979,7 +979,7 @@ ChatCommandDefinition cc_edit(
           } else {
             throw precondition_failed("$C6Invalid subcommand");
           }
-          p->recompute_stats(s->data->level_table(a.c->version()), false);
+          p->recompute_stats(s->data->level_table_for_client(a.c), false);
         } else if (tokens.at(0) == "namecolor") {
           p->disp.visual.sh.name_color = std::stoul(tokens.at(1), nullptr, 16);
         } else if (tokens.at(0) == "language" || tokens.at(0) == "lang") {
