@@ -70,8 +70,9 @@ const std::string& name_for_lobby_type(uint8_t type);
 uint8_t lobby_type_for_name(const std::string& name);
 
 const std::string& name_for_npc(uint8_t npc);
-uint8_t npc_for_name(const std::string& name, Version version);
-bool npc_valid_for_version(uint8_t npc, Version version);
+// is_dc_v25: modified DC v2 discs also have the first two NPC models added in v3 (flowen and elly)
+uint8_t npc_for_name(const std::string& name, Version version, bool is_dc_v25 = false);
+bool npc_valid_for_version(uint8_t npc, Version version, bool is_dc_v25 = false);
 
 const char* name_for_char_class(uint8_t cls);
 const char* abbreviation_for_char_class(uint8_t cls);

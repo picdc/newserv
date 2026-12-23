@@ -155,13 +155,14 @@ const std::unordered_map<std::string, uint8_t> name_to_npc_id = {
     {"ninja", 0}, {"rico", 1}, {"sonic", 2}, {"knuckles", 3}, {"tails", 4}, {"flowen", 5}, {"elly", 6}, {"momoka", 7},
     {"irene", 8}, {"guild", 9}, {"nurse", 10}};
 
-bool npc_valid_for_version(uint8_t npc, Version version) {
+bool npc_valid_for_version(uint8_t npc, Version version, bool is_dc_v25) {
   switch (version) {
     case Version::DC_NTE:
     case Version::DC_11_2000:
     case Version::DC_V1:
       return false;
     case Version::DC_V2:
+      return (npc < (is_dc_v25 ? 7 : 5));
     case Version::PC_NTE:
     case Version::PC_V2:
       return (npc < 5);
@@ -270,7 +271,7 @@ const std::string& name_for_npc(uint8_t npc) {
   }
 }
 
-uint8_t npc_for_name(const std::string& name, Version version) {
+uint8_t npc_for_name(const std::string& name, Version version, bool is_dc_v25) {
   uint8_t npc_id = 0xFF;
   try {
     npc_id = name_to_npc_id.at(name);
@@ -283,7 +284,7 @@ uint8_t npc_for_name(const std::string& name, Version version) {
     } catch (const std::out_of_range&) {
     }
   }
-  return npc_valid_for_version(npc_id, version) ? npc_id : 0xFF;
+  return npc_valid_for_version(npc_id, version, is_dc_v25) ? npc_id : 0xFF;
 }
 
 const char* name_for_char_class(uint8_t cls) {

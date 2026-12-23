@@ -705,7 +705,7 @@ Some subcommands are always available. They are:
 * `$edit name NAME`: Set your character name
 * `$edit npc NPC-NAME`: Set or remove an NPC skin on your character (use `none` to remove a skin). The NPC names are:
     * On all versions except DCv1 and early prototypes: `ninja`, `rico`, `sonic`, `knuckles`, `tails`
-    * On GC, Xbox, and BB: `flowen`, `elly`
+    * On GC, Xbox, BB, and modified DC v2 discs: `flowen`, `elly`
     * On BB only: `momoka`, `irene`, `guild`, `nurse`
 * `$edit secid SECID-NAME`: Set your section ID (cheat mode is required unless your character is Level 1)
 

@@ -1013,7 +1013,7 @@ ChatCommandDefinition cc_edit(
             p->disp.visual.sh.validation_flags &= 0xFD;
             p->disp.visual.sh.restore_npc_saved_fields();
           } else {
-            uint8_t npc = npc_for_name(tokens.at(1), a.c->version());
+            uint8_t npc = npc_for_name(tokens.at(1), a.c->version(), a.c->is_dc_v25());
             if (npc == 0xFF) {
               throw precondition_failed("$C6No such NPC");
             }
