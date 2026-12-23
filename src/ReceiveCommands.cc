@@ -2473,6 +2473,8 @@ void set_lobby_quest(std::shared_ptr<Lobby> l, std::shared_ptr<const Quest> q, b
   l->clear_flag(Lobby::Flag::PERSISTENT);
 
   l->quest = q;
+  // Clients destroy all NPC teammates when a quest starts, so any slots taken by $npc are free again
+  l->npc_types.fill(-1);
   if (l->episode != Episode::EP3) {
     l->episode = q->meta.episode;
   }

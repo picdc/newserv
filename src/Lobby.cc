@@ -424,6 +424,10 @@ void Lobby::add_client(std::shared_ptr<Client> c, ssize_t required_client_id) {
 
   c->lobby_client_id = index;
   c->lobby = this->weak_from_this();
+  // The other clients delete whatever NPC was in this slot when a player joins
+  if (this->is_game() && (static_cast<size_t>(index) < this->npc_types.size())) {
+    this->npc_types[index] = -1;
+  }
   c->ep3_game_metadata_text.clear();
   c->lobby_arrow_color = 0;
 
