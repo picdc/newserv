@@ -524,6 +524,17 @@ void ItemCreator::set_item_kill_count_if_unsealable(ItemData& item) const {
   if (this->item_parameter_table->is_unsealable_item(item)) {
     this->log.info_f("Item is unsealable; setting kill count to zero");
     item.set_kill_count(0);
+  } else if ((this->logic_version == Version::DC_V2) && (item.data1[0] == 0x00) && (item.data1[1] == 0x33) &&
+      (item.data1[2] == 0x00)) {
+    // Modified DC v2 discs (sub_version 2A) count kills on Sealed J-Sword as v3 does, in place of the third bonus. The
+    // client starts the count when the weapon is first equipped, so only leave the space free here: the tekker would
+    // otherwise change the count. Only those discs' item tables have the v3 photon tools.
+    try {
+      this->item_parameter_table->get_tool(0x10, 0x00);
+      item.data1[10] = 0;
+      item.data1[11] = 0;
+    } catch (const std::out_of_range&) {
+    }
   }
 }
 
