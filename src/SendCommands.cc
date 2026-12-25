@@ -1991,7 +1991,7 @@ void send_join_game(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l) {
     return player_count;
   };
   auto populate_base_cmd = [&](auto& cmd) -> size_t {
-    cmd.variations = l->variations;
+    cmd.variations = l->check_flag(Lobby::Flag::V25_EP2) ? l->v25_ep2_variations : l->variations;
     cmd.client_id = c->lobby_client_id;
     cmd.leader_id = l->leader_id;
     cmd.disable_udp = l->client_extension_flags();

@@ -5049,11 +5049,11 @@ static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::
 
     Episode episode = Episode::NONE;
     bool allow_v1 = false;
-    bool v25_ep2_solo = false;
+    bool v25_ep2 = false;
     if (is_v1_or_v2(c->version()) && (c->version() != Version::GC_NTE)) {
       // A modified DC v2 disc (sub_version 0x2A) sends 2 here when the player chose Episode 2. The server keeps the
       // Episode 1 maps (it has none for these areas on v2) and only marks the game.
-      v25_ep2_solo = (c->version() == Version::DC_V2) && (cmd.episode == 2) &&
+      v25_ep2 = (c->version() == Version::DC_V2) && (cmd.episode == 2) &&
           c->check_flag(Client::Flag::IS_CLIENT_CUSTOMIZATION);
       allow_v1 = (cmd.episode == 0);
       episode = Episode::EP1;
@@ -5093,8 +5093,15 @@ static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::
     }
 
     game = create_game_generic(s, c, cmd.name.decode(c->language()), cmd.password.decode(c->language()), episode, mode, cmd.difficulty, allow_v1, watched_lobby);
-    if (game && v25_ep2_solo && (mode == GameMode::NORMAL)) {
-      game->set_flag(Lobby::Flag::V25_EP2_SOLO);
+    if (game && v25_ep2 && (mode == GameMode::NORMAL)) {
+      game->set_flag(Lobby::Flag::V25_EP2);
+      for (size_t z = 0; z < 15; z++) {
+        auto& entry = game->v25_ep2_variations.entries[z];
+        entry.layout = game->rand_crypt->next() & 0x7FFF;
+        entry.entities = game->rand_crypt->next() & 0x7FFF;
+      }
+      game->v25_ep2_variations.entries[15].layout = 2;
+      game->v25_ep2_variations.entries[15].entities = 1; // Format of the other entries
       // The client generates the items by default. The server can do it only with the disc's tables (ItemPT-dc-v25
       // and ItemRT-dc-v25, with their Episode 2 entries); without them, only client drops are allowed.
       bool has_v25_tables = s->data->common_item_sets.count("ItemPT-dc-v25") &&
@@ -5106,7 +5113,7 @@ static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::
       if (game->drop_mode != ServerDropMode::DISABLED) {
         game->drop_mode = ServerDropMode::CLIENT;
       }
-      game->log.info_f("Episode 2 game for a modified DC v2 disc: closed to other players, client drops{}",
+      game->log.info_f("Episode 2 game for a modified DC v2 disc: open to the same discs only, client drops{}",
           has_v25_tables ? " (server drops allowed)" : "");
     }
     if (game && (game->episode == Episode::EP3)) {

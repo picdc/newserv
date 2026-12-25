@@ -2290,7 +2290,7 @@ static void on_box_or_enemy_item_drop_t(std::shared_ptr<Client> c, SubcommandMes
   } catch (const std::exception& e) {
     // Episode 2 on a modified DC v2 disc: the entity is not in the server's map, but the item must still be tracked so
     // that picking it up works on the server
-    if (!l->check_flag(Lobby::Flag::V25_EP2_SOLO)) {
+    if (!l->check_flag(Lobby::Flag::V25_EP2)) {
       throw;
     }
     ene_st = nullptr;
@@ -2307,7 +2307,7 @@ static void on_box_or_enemy_item_drop_t(std::shared_ptr<Client> c, SubcommandMes
   try {
     name = s->data->describe_item(c->version(), item);
   } catch (const std::exception& e) {
-    if (!l->check_flag(Lobby::Flag::V25_EP2_SOLO)) {
+    if (!l->check_flag(Lobby::Flag::V25_EP2)) {
       throw;
     }
     name = std::format("unknown item {}", item.hex());
@@ -3164,7 +3164,7 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
   G_SpecializableItemDropRequest_6xA2 cmd = normalize_drop_request(msg.data, msg.size);
   // Episode 2 free play on a modified DC v2 disc: the server's map is the Episode 1 one, so it is not used. (In a
   // quest, the server has the quest's map.)
-  auto rec = (l->check_flag(Lobby::Flag::V25_EP2_SOLO) && !l->quest)
+  auto rec = (l->check_flag(Lobby::Flag::V25_EP2) && !l->quest)
       ? reconcile_v25_ep2_drop_request(c, l, cmd)
       : reconcile_drop_request_with_map(c, cmd, l->difficulty, l->event, l->map_state, true);
 
@@ -3376,7 +3376,7 @@ static void on_set_quest_flag(std::shared_ptr<Client> c, SubcommandMessage& msg)
 
   // Episode 2 games of a modified DC v2 disc: the server's floor => area table is the Episode 1 one (floor 0E would be
   // Dark Falz), and the disc's bosses send their own drop requests
-  if ((l->drop_mode != ServerDropMode::DISABLED) && !l->check_flag(Lobby::Flag::V25_EP2_SOLO)) {
+  if ((l->drop_mode != ServerDropMode::DISABLED) && !l->check_flag(Lobby::Flag::V25_EP2)) {
     EnemyType boss_enemy_type = EnemyType::NONE;
     uint8_t area = l->area_for_floor(c->version(), c->floor);
     if (area == 0x0E) {
@@ -6130,9 +6130,9 @@ asio::awaitable<void> on_subcommand_multi(std::shared_ptr<Client> c, Channel::Me
     // action with items that the server may not know, or with an inventory that differs from the server's copy
     bool is_v25_item_command = c->is_dc_v25() &&
         ((header->subcommand == 0x27) || (header->subcommand == 0x28) || (header->subcommand == 0x5E));
-    if (l && (l->check_flag(Lobby::Flag::V25_EP2_SOLO) || is_v25_item_command)) {
+    if (l && (l->check_flag(Lobby::Flag::V25_EP2) || is_v25_item_command)) {
       // Episode 2 on a modified DC v2 disc: the server's map does not have these areas, so lookups of enemies, objects
-      // and drop requests can fail. The game has only one player, so there is nobody to keep in sync: log the error
+      // and drop requests can fail. The discs keep each other in sync (all players have the same one): log the error
       // and forward the subcommand unchanged instead of disconnecting the player.
       try {
         if (std::holds_alternative<SubcommandHandlerFn>(def->handler)) {
@@ -6142,7 +6142,7 @@ asio::awaitable<void> on_subcommand_multi(std::shared_ptr<Client> c, Channel::Me
         }
       } catch (const std::exception& e) {
         c->log.warning_f("Ignored error in subcommand {:02X} ({}): {}", header->subcommand,
-            l->check_flag(Lobby::Flag::V25_EP2_SOLO) ? "Episode 2 game" : "modified DC v2 disc", e.what());
+            l->check_flag(Lobby::Flag::V25_EP2) ? "Episode 2 game" : "modified DC v2 disc", e.what());
         forward_subcommand(c, sub_msg);
       }
     } else if (std::holds_alternative<SubcommandHandlerFn>(def->handler)) {

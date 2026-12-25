@@ -81,9 +81,9 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
     START_BATTLE_PLAYER_IMMEDIATELY = 0x00010000,
     CANNOT_CHANGE_CHEAT_MODE        = 0x00020000,
     USE_CREATOR_SECTION_ID          = 0x00040000,
-    // DC v2 disc modified to play Episode 2 areas (sub_version 0x2A). The server has no map for these areas: the game is
-    // closed to other players and subcommands that reference unknown entities are forwarded instead of disconnecting.
-    V25_EP2_SOLO                    = 0x00080000,
+    // DC v2 disc modified to play Episode 2 areas (sub_version 0x2A). The server has no map for these areas: only the
+    // same modified discs can join, and subcommands that reference unknown entities are forwarded instead of disconnecting.
+    V25_EP2                         = 0x00080000,
     // Any game created by a modified DC v2 disc (sub_version 0x2A), Episode 1 included
     V25                             = 0x00100000,
     // Flags used only for lobbies
@@ -113,6 +113,10 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
   std::shared_ptr<const MapState::RareEnemyRates> rare_enemy_rates;
   std::shared_ptr<MapState> map_state; // Always null for lobbies, never null for games
   Variations variations;
+  // Sent to the clients instead of the above in Episode 2 games of a modified DC v2 disc. Entry 15 (the lobby, never
+  // played) tells the disc that the game is in Episode 2; the others are 15-bit random numbers, from which each disc
+  // chooses the same floor variations with its own table.
+  Variations v25_ep2_variations;
   std::unique_ptr<QuestFlags> quest_flags_known; // If null, ALL quest flags are known
   std::unique_ptr<QuestFlags> quest_flag_values;
   std::unique_ptr<SwitchFlags> switch_flags;
