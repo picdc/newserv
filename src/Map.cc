@@ -5196,6 +5196,12 @@ std::shared_ptr<SuperMap::Enemy> SuperMap::add_enemy_and_children(
       break;
     }
     case 0x00CB: // TBoss7DeRolLeC
+      if ((version == Version::DC_V2) && (set_entry->num_children != 0)) {
+        // DC v2 has no such enemy, so this is a modified disc, which reserves as many IDs as the set entry says
+        add(EnemyType::BARBA_RAY);
+        child_type = EnemyType::BARBA_RAY_JOINT;
+        break;
+      }
       if ((set_entry->num_children != 0) && (set_entry->num_children != 0x2F)) {
         this->log.warning_f("BARBA_RAY has an unusual num_children (0x{:X})", set_entry->num_children);
       }

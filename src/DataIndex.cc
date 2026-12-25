@@ -1558,6 +1558,7 @@ static std::unordered_map<uint32_t, RoomLayoutIndex::Room> parse_v25_ep2_rooms(c
 void DataIndex::load_v25_ep2_maps() {
   static const std::string dir = "system/maps/dc-v25-ep2/";
   this->v25_ep2_boxes = nullptr;
+  this->v25_ep2_floors.clear();
   if (!std::filesystem::is_regular_file(dir + "setdatae2.rel")) {
     config_log.info_f("Episode 2 maps for modified DC v2 discs are not present");
     return;
@@ -1605,9 +1606,77 @@ void DataIndex::load_v25_ep2_maps() {
     config_log.info_f("Loaded Episode 2 maps for modified DC v2 discs: {} files, {} boxes ({} with fixed contents)",
         num_files, boxes->size(), num_fixed);
     this->v25_ep2_boxes = std::move(boxes);
+
+    // The Lab is floor 0, Gol Dragon is on floor 10 (floor 0F is the lobby), and the Control Tower is on floor 11
+    static const std::array<uint8_t, 0x12> floor_to_area{
+        0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x0F, 0x21, 0x23};
+    auto load_optional = [&](const std::string& filename) -> std::shared_ptr<const std::string> {
+      return std::filesystem::is_regular_file(dir + filename)
+          ? std::make_shared<std::string>(phosg::load_file(dir + filename))
+          : nullptr;
+    };
+    std::vector<V25Ep2Floor> new_floors;
+    for (size_t fl = 0; fl < floor_to_area.size(); fl++) {
+      auto& new_floor = new_floors.emplace_back();
+      if (fl < floors.size()) {
+        const auto& layouts = floors[fl];
+        // On floor 0, layout 0 is Pioneer 2 and layout 1 is the Lab; only the latter is used in Episode 2
+        size_t layout = (fl == 0) ? 1 : 0;
+        while ((layout < layouts.size()) && layouts[layout].empty()) {
+          layout++;
+        }
+        new_floor.first_layout = layout;
+        for (; (layout < layouts.size()) && !layouts[layout].empty(); layout++) {
+          if (new_floor.num_layouts == 0) {
+            new_floor.num_entities = layouts[layout].size();
+          } else if (new_floor.num_entities != layouts[layout].size()) {
+            throw std::runtime_error(std::format("floor {:02X} has different entity list counts", fl));
+          }
+          new_floor.num_layouts++;
+          for (const auto& e : layouts[layout]) {
+            std::array<std::shared_ptr<const MapFile>, NUM_VERSIONS> map_files;
+            auto objects_data = load_optional(e.object_list_basename + "o.dat");
+            auto enemies_data = load_optional(e.enemy_and_event_list_basename + "e.dat");
+            if (!objects_data || !enemies_data) {
+              throw std::runtime_error(std::format("{} or {} is missing",
+                  e.object_list_basename + "o.dat", e.enemy_and_event_list_basename + "e.dat"));
+            }
+            map_files[static_cast<size_t>(Version::DC_V2)] = std::make_shared<MapFile>(
+                fl, objects_data, enemies_data, load_optional(e.enemy_and_event_list_basename + ".evt"));
+            new_floor.supermaps.emplace_back(std::make_shared<SuperMap>(map_files, floor_to_area));
+          }
+        }
+      }
+      if (new_floor.supermaps.empty()) { // MapState needs a map (even if it's empty) on every floor
+        std::array<std::shared_ptr<const MapFile>, NUM_VERSIONS> map_files;
+        map_files[static_cast<size_t>(Version::DC_V2)] = std::make_shared<MapFile>(fl, nullptr, nullptr, nullptr);
+        new_floor.supermaps.emplace_back(std::make_shared<SuperMap>(map_files, floor_to_area));
+      }
+    }
+    this->v25_ep2_floors = std::move(new_floors);
+    config_log.info_f("Loaded Episode 2 enemies and events for modified DC v2 discs");
   } catch (const std::exception& e) {
     config_log.warning_f("Cannot load Episode 2 maps for modified DC v2 discs: {}", e.what());
   }
+}
+
+std::vector<std::shared_ptr<const SuperMap>> DataIndex::v25_ep2_supermaps_for_variations(
+    const Variations& variations) const {
+  std::vector<std::shared_ptr<const SuperMap>> ret;
+  for (size_t fl = 0; fl < this->v25_ep2_floors.size(); fl++) {
+    const auto& floor = this->v25_ep2_floors[fl];
+    size_t index = 0;
+    if ((fl < 15) && floor.num_layouts) { // Floors 10 and 11 have only one map, and are not in the variations
+      const auto& e = variations.entries[fl];
+      size_t layout = (e.layout * floor.num_layouts) >> 15;
+      size_t entities = (e.entities * floor.num_entities) >> 15;
+      index = layout * floor.num_entities + entities;
+      static_game_data_log.info_f("Using modified DC v2 disc map for floor {:02X} layout {} entities {}",
+          fl, floor.first_layout + layout, entities);
+    }
+    ret.emplace_back(floor.supermaps.at(index));
+  }
+  return ret;
 }
 
 std::shared_ptr<const SuperMap> DataIndex::get_free_play_supermap(

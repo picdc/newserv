@@ -283,7 +283,13 @@ void Lobby::load_maps() {
   } else {
     this->log.info_f("Loading free play supermaps");
     auto s = this->require_server_state();
-    auto supermaps = s->data->supermaps_for_variations(this->episode, this->mode, this->difficulty, this->variations);
+    std::vector<std::shared_ptr<const SuperMap>> supermaps;
+    if (this->check_flag(Flag::V25_EP2)) {
+      supermaps = s->data->v25_ep2_supermaps_for_variations(this->v25_ep2_variations);
+    }
+    if (supermaps.empty()) {
+      supermaps = s->data->supermaps_for_variations(this->episode, this->mode, this->difficulty, this->variations);
+    }
     this->map_state = std::make_shared<MapState>(
         this->lobby_id, this->difficulty, this->event, this->random_seed, this->rare_enemy_rates, this->rand_crypt, supermaps);
   }

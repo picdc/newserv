@@ -232,6 +232,15 @@ struct DataIndex {
     MapFile::ObjectSetEntry set_entry;
   };
   std::shared_ptr<const std::vector<V25Ep2Box>> v25_ep2_boxes;
+  // Floors of Episode 2 free play on the same disc, from the same directory. Unlike the other versions' maps, the disc's
+  // variation numbers do not start at 0 on each floor. Empty if the files are missing.
+  struct V25Ep2Floor {
+    size_t first_layout = 0;
+    size_t num_layouts = 0; // 0 if the floor has no free play map
+    size_t num_entities = 0;
+    std::vector<std::shared_ptr<const SuperMap>> supermaps; // [(layout - first_layout) * num_entities + entities]
+  };
+  std::vector<V25Ep2Floor> v25_ep2_floors;
   std::array<std::shared_ptr<const ItemData::StackLimits>, NUM_VERSIONS> item_stack_limits_tables;
   size_t bb_max_bank_items = 200;
   size_t bb_max_bank_meseta = 999999;
@@ -408,6 +417,9 @@ struct DataIndex {
       Episode episode, GameMode mode, Difficulty difficulty, uint8_t floor, uint32_t layout, uint32_t entities);
   std::vector<std::shared_ptr<const SuperMap>> supermaps_for_variations(
       Episode episode, GameMode mode, Difficulty difficulty, const Variations& variations);
+  // variations contains the 15-bit random numbers sent to the disc (Lobby::v25_ep2_variations), not map numbers. Returns
+  // an empty list if the disc's maps are not available.
+  std::vector<std::shared_ptr<const SuperMap>> v25_ep2_supermaps_for_variations(const Variations& variations) const;
 
   void collect_network_addresses();
   void load_config_before();

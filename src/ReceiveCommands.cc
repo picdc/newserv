@@ -5102,6 +5102,7 @@ static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::
       }
       game->v25_ep2_variations.entries[15].layout = 2;
       game->v25_ep2_variations.entries[15].entities = 1; // Format of the other entries
+      game->load_maps(); // Replace the Episode 1 maps loaded by create_game_generic
       // The client generates the items by default. The server can do it only with the disc's tables (ItemPT-dc-v25
       // and ItemRT-dc-v25, with their Episode 2 entries); without them, only client drops are allowed.
       bool has_v25_tables = s->data->common_item_sets.count("ItemPT-dc-v25") &&
