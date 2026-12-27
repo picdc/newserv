@@ -217,6 +217,14 @@ RareItemSet::SpecCollection RareItemSet::ParsedRELData::as_collection(Episode ep
     if ((drop.area_norm_plus_1 == 0) || drop.drop.data.empty()) {
       continue;
     }
+    // Modified DC v2 discs ("V2.5") store additional rare items for enemies in the box list, since the monster list only has
+    // room for one item per enemy type. These entries have (0x80 + rt_index) instead of an area number.
+    if ((drop.area_norm_plus_1 >= 0x80) && (drop.area_norm_plus_1 < 0x80 + NUM_RT_INDEXES_V4)) {
+      for (auto enemy_type : enemy_types_for_rare_table_index(episode, drop.area_norm_plus_1 - 0x80)) {
+        ret.enemy_specs[enemy_type].emplace_back(drop.drop);
+      }
+      continue;
+    }
     uint8_t area_norm = drop.area_norm_plus_1 - 1;
     if (area_norm >= ret.box_specs.size()) {
       ret.box_specs.resize(area_norm + 1);
