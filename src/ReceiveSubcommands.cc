@@ -6131,8 +6131,8 @@ asio::awaitable<void> on_subcommand_multi(std::shared_ptr<Client> c, Channel::Me
     bool is_v25_item_command = c->is_dc_v25() &&
         ((header->subcommand == 0x27) || (header->subcommand == 0x28) || (header->subcommand == 0x5E));
     if (l && (l->check_flag(Lobby::Flag::V25_EP2) || is_v25_item_command)) {
-      // Episode 2 on a modified DC v2 disc: the server's map does not have these areas, so lookups of enemies, objects
-      // and drop requests can fail. The discs keep each other in sync (all players have the same one): log the error
+      // Episode 2 on a modified DC v2 disc: without the disc's maps (system/maps/dc-v25-ep2), lookups of enemies, objects
+      // and drop requests can fail; with them, this should not happen, so any error logged here is worth a look. The discs keep each other in sync (all players have the same one): log the error
       // and forward the subcommand unchanged instead of disconnecting the player.
       try {
         if (std::holds_alternative<SubcommandHandlerFn>(def->handler)) {

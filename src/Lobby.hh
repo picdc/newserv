@@ -81,8 +81,9 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
     START_BATTLE_PLAYER_IMMEDIATELY = 0x00010000,
     CANNOT_CHANGE_CHEAT_MODE        = 0x00020000,
     USE_CREATOR_SECTION_ID          = 0x00040000,
-    // DC v2 disc modified to play Episode 2 areas (sub_version 0x2A). The server has no map for these areas: only the
-    // same modified discs can join, and subcommands that reference unknown entities are forwarded instead of disconnecting.
+    // DC v2 disc modified to play Episode 2 areas (sub_version 0x2A). Only the same modified discs can join. The server
+    // uses the disc's maps if they are in system/maps/dc-v25-ep2/; without them, it only has Episode 1 maps, so
+    // subcommands that reference unknown entities are forwarded instead of disconnecting.
     V25_EP2                         = 0x00080000,
     // Any game created by a modified DC v2 disc (sub_version 0x2A), Episode 1 included
     V25                             = 0x00100000,
