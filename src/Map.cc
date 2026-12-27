@@ -3291,12 +3291,12 @@ static std::unordered_multimap<uint16_t, DATEntityDefinition> create_default_dat
   //     fails, it will do the slash attack instead)
   //   param6 = subtype:
   //     0 = Mericarol
-  //     1 = Mericus
-  //     2 = Merikle
+  //     1 = Merikle
+  //     2 = Mericus
   //     anything else = Mericarand (see below)
   // If this is a Mericarand, it is "randomly" chosen to be one of the three subtypes at construction time. On v3,
-  // the client chooses randomly (but consistently, based on the entity ID) between Mericarol (80%), Mericus (10%) or
-  // Merikle (10%). On v4, if the entity ID isn't marked rare by the server, the Mericarand becomes a Mericarol;
+  // the client chooses randomly (but consistently, based on the entity ID) between Mericarol (80%), Merikle (10%) or
+  // Mericus (10%). On v4, if the entity ID isn't marked rare by the server, the Mericarand becomes a Mericarol;
   // otherwise, it becomes a Mericus if its entity ID is even or a Merikle if it's odd.
   b.add(0x00D6, F_V3_V4, A_E2_CCA_ALL | A_E2_TOWER, 0, "TObjEneBm9Mericarol", {{"run_attack_chance_after_hit", "param1 + 0.5"}, {"run_attack_speed", "max(1, param2 + 3)"}, {"spit_attack_chance", "param3 + 0.1"}, {"type", p6}});
 
@@ -6708,11 +6708,11 @@ void MapState::index_super_map(const FloorConfig& fc, std::shared_ptr<RandomGene
           if (type == EnemyType::MERICARAND) {
             // On v3, Mericarols that have param6 > 2 are randomized to be Mericus, Merikle, or Mericarol, but the
             // former two are not considered rare. (We use rare_flags anyway to distinguish them from Mericarol.)
-            if (det > 0.9) { // Merikle
+            if (det > 0.9f) { // Mericus
+              ene_st->set_rare(v);
+            } else if (det > 0.8f) { // Merikle
               ene_st->set_rare(v);
               ene_st->set_mericarand_variant_flag(v);
-            } else if (det > 0.8) { // Mericus
-              ene_st->set_rare(v);
             } else {
               // Mericarol (no flags to set)
             }
