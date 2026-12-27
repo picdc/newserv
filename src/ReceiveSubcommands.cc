@@ -3072,10 +3072,10 @@ static uint8_t v25_ep2_area_for_floor(uint8_t floor) {
       0x19, // 07 => Jungle South
       0x1A, // 08 => Mountain
       0x1B, // 09 => Seaside
-      0x00, // 0A => (unused)
-      0x00, // 0B => (unused)
+      0x1C, // 0A => Seabed Upper
+      0x1D, // 0B => Seabed Lower
       0x1E, // 0C => Gal Gryphon
-      0x00, // 0D => (unused)
+      0x1F, // 0D => Olga Flow
       0x20, // 0E => Barba Ray
       0x00, // 0F => Lobby
       0x21, // 10 => Gol Dragon
