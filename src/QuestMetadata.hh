@@ -57,6 +57,13 @@ struct QuestMetadata {
   ServerDropMode default_drop_mode = ServerDropMode::CLIENT; // Ignored if allowed_drop_modes == 0
   bool allow_start_from_chat_command = false;
   bool client_customization_only = false;
+  // Modified DC v2 discs (sub_version 0x2A) only. Their quest scripts are always Episode 1 for the server, and put every
+  // Episode 2 floor in area 0x12. v25_episode is the episode used by the quest menu filter (Episode 2 quests in Episode 2
+  // games only); v25_floor_areas are the GC areas of the floors, used for the server's map of the quest. Both are only
+  // used if client_customization_only is set, so the original discs never see them.
+  Episode v25_episode = Episode::NONE;
+  std::array<uint8_t, 0x12> v25_floor_areas;
+  bool has_v25_floor_areas = false;
   int16_t lock_status_register = -1;
   std::unordered_map<uint32_t, uint32_t> enemy_exp_overrides;
   bool enable_schtserv_commands = false;
@@ -118,6 +125,12 @@ struct QuestMetadata {
   void apply_json_overrides(const phosg::JSON& json);
 
   void assign_default_floors();
+  inline Episode menu_episode() const {
+    return (this->client_customization_only && (this->v25_episode != Episode::NONE)) ? this->v25_episode : this->episode;
+  }
+  inline std::array<uint8_t, 0x12> get_supermap_floor_to_area() const {
+    return (this->client_customization_only && this->has_v25_floor_areas) ? this->v25_floor_areas : this->get_floor_to_area();
+  }
   inline std::array<uint8_t, 0x12> get_floor_to_area() const {
     std::array<uint8_t, 0x12> ret;
     for (size_t z = 0; z < 0x12; z++) {

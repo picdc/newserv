@@ -38,6 +38,32 @@ void QuestMetadata::apply_json_overrides(const phosg::JSON& json) {
   } catch (const std::out_of_range&) {
   }
   try {
+    int64_t ep = json.get_int("V25Episode");
+    if (ep == 1) {
+      this->v25_episode = Episode::EP1;
+    } else if (ep == 2) {
+      this->v25_episode = Episode::EP2;
+    } else {
+      throw std::runtime_error("V25Episode must be 1 or 2");
+    }
+  } catch (const std::out_of_range&) {
+  }
+  try {
+    const auto& areas = json.get_list("V25FloorAreas");
+    if (areas.size() != this->v25_floor_areas.size()) {
+      throw std::runtime_error("V25FloorAreas must have 18 entries");
+    }
+    for (size_t z = 0; z < areas.size(); z++) {
+      int64_t area = areas[z]->as_int();
+      if ((area < 0) || (area > 0x23)) {
+        throw std::runtime_error("V25FloorAreas entry is out of range");
+      }
+      this->v25_floor_areas[z] = area;
+    }
+    this->has_v25_floor_areas = true;
+  } catch (const std::out_of_range&) {
+  }
+  try {
     this->joinable = json.get_bool("Joinable");
   } catch (const std::out_of_range&) {
   }

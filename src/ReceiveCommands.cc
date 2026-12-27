@@ -2829,7 +2829,7 @@ static void on_10_quest_categories(std::shared_ptr<Client> c, uint32_t item_id) 
     }
 
     std::shared_ptr<Lobby> l = c->lobby.lock();
-    Episode episode = l ? l->episode : Episode::NONE;
+    Episode episode = l ? l->quest_menu_episode() : Episode::NONE;
     uint16_t version_flags = (1 << static_cast<size_t>(c->version())) | (l ? l->quest_version_flags() : 0);
     const auto& quests = s->data->quest_index->filter(episode, version_flags, item_id, c->quest_include_condition());
     send_quest_menu(c, quests, !l);
@@ -3271,7 +3271,7 @@ static asio::awaitable<void> on_A2(std::shared_ptr<Client> c, Channel::Message& 
     }
   }
 
-  send_quest_categories_menu(c, menu_type, l->episode);
+  send_quest_categories_menu(c, menu_type, l->quest_menu_episode());
   l->set_flag(Lobby::Flag::QUEST_SELECTION_IN_PROGRESS);
 }
 

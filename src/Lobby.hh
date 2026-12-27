@@ -129,6 +129,11 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
   uint8_t creator_section_id = 0xFF;
   uint8_t override_section_id = 0xFF;
   Episode episode = Episode::NONE;
+  // Episode for the quest menu filter: Episode 2 in an Episode 2 game of modified DC v2 discs, whose server episode is
+  // Episode 1 (see QuestMetadata::v25_episode)
+  inline Episode quest_menu_episode() const {
+    return this->check_flag(Flag::V25_EP2) ? Episode::EP2 : this->episode;
+  }
   GameMode mode = GameMode::NORMAL;
   Difficulty difficulty = Difficulty::NORMAL;
   float base_exp_multiplier = 1.0f;

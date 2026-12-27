@@ -371,7 +371,7 @@ std::shared_ptr<const SuperMap> Quest::get_supermap(int64_t random_seed) const {
     return nullptr;
   }
 
-  auto supermap = std::make_shared<SuperMap>(map_files, this->meta.get_floor_to_area());
+  auto supermap = std::make_shared<SuperMap>(map_files, this->meta.get_supermap_floor_to_area());
   if (save_to_cache) {
     this->supermap = supermap;
   }
@@ -811,7 +811,7 @@ std::vector<std::pair<QuestIndex::IncludeState, std::shared_ptr<const Quest>>> Q
     return ret;
   }
   for (auto it : category_it->second) {
-    if ((effective_episode != Episode::NONE) && (it.second->meta.episode != effective_episode)) {
+    if ((effective_episode != Episode::NONE) && (it.second->meta.menu_episode() != effective_episode)) {
       continue;
     }
     bool all_required_versions_present = true;

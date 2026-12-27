@@ -171,7 +171,7 @@ void Lobby::reset_next_item_ids() {
 
 uint8_t Lobby::area_for_floor(Version version, uint8_t floor) const {
   if (this->quest) {
-    return this->quest->meta.floor_assignments.at(floor).area;
+    return this->quest->meta.get_supermap_floor_to_area().at(floor);
   }
   auto sdt = this->require_server_state()->data->set_data_table(version, this->episode, this->mode, this->difficulty);
   return sdt->default_floor_to_area(this->episode).at(floor);
