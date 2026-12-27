@@ -4957,6 +4957,12 @@ std::shared_ptr<Lobby> create_game_generic(
   } else {
     game->variations = Variations();
   }
+  if (creator_c->is_dc_v25() && (game->variations.entries[15].layout == 2)) {
+    // For these discs, layout 2 on the lobby floor means that the game is in Episode 2 (see Lobby::v25_ep2_variations),
+    // but it is also one of the lobby's 10 random layouts. That floor is never played in a game, so use another one.
+    game->variations.entries[15].layout = 0;
+    game->log.info_f("Lobby floor layout changed from 2 to 0 for a modified DC v2 disc");
+  }
   game->load_maps(); // Load free-play maps
 
   // The game's quest flags are inherited from the creator, if known
