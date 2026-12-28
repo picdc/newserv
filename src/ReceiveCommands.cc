@@ -3592,7 +3592,10 @@ static asio::awaitable<void> on_61_98(std::shared_ptr<Client> c, Channel::Messag
     // Schedule an auto-save for the next on_84 (when the client lands in a
     // new lobby). We can't trigger it here because trigger_auto_save needs
     // c->lobby to be valid for the BB path and for HUD message delivery.
-    if (c->login && c->login->account &&
+    // Replays don't auto-save, since the request for the player's data isn't
+    // in the logs (and they shouldn't write to system/players anyway).
+    if (!c->require_server_state()->is_replay &&
+        c->login && c->login->account &&
         auto_save_supported_for_version(c->version()) &&
         !c->login->account->check_flag(Account::Flag::IS_SHARED_ACCOUNT)) {
       c->set_flag(Client::Flag::SHOULD_AUTO_SAVE);

@@ -77,6 +77,15 @@ CmdT make_command_mask() {
   return ret;
 }
 
+// The logs were recorded with a different placeholder IP address in the lobby data than the one the server sends now, and
+// neither is a real address, so this field is not checked. Some versions' lobby data doesn't have this field.
+template <typename LobbyDataT>
+void mask_lobby_data(LobbyDataT& mask) {
+  if constexpr (requires { mask.ip_address; }) {
+    mask.ip_address = 0;
+  }
+}
+
 std::string_view generate_default_mask_02_patch() {
   static S_ServerInit_Patch_02 ret = make_command_mask<S_ServerInit_Patch_02>();
   ret.server_key = 0;
@@ -125,6 +134,9 @@ std::string_view default_mask_64() {
   if constexpr (requires { ret.random_seed; }) {
     ret.random_seed = 0;
   }
+  for (size_t z = 0; z < ret.lobby_data.size(); z++) {
+    mask_lobby_data(ret.lobby_data[z]);
+  }
   if constexpr (requires { ret.players_ep3; }) {
     for (size_t z = 0; z < ret.players_ep3.size(); z++) {
       ret.players_ep3[z].disp.visual.sh.name_color_checksum = 0;
@@ -137,6 +149,7 @@ template <typename CmdT>
 std::string_view default_mask_65_67_68() {
   static CmdT ret = make_command_mask<CmdT>();
   for (size_t z = 0; z < ret.entries.size(); z++) {
+    mask_lobby_data(ret.entries[z].lobby_data);
     ret.entries[z].disp.visual.sh.name_color_checksum = 0;
   }
   return string_view_for_cmd(ret);
@@ -146,9 +159,11 @@ std::string_view default_mask_E8_ep3() {
   static S_JoinSpectatorTeam_Ep3_E8 ret = make_command_mask<S_JoinSpectatorTeam_Ep3_E8>();
   ret.random_seed = 0;
   for (size_t z = 0; z < ret.players.size(); z++) {
+    mask_lobby_data(ret.players[z].lobby_data);
     ret.players[z].disp.visual.sh.name_color_checksum = 0;
   }
   for (size_t z = 0; z < ret.spectator_players.size(); z++) {
+    mask_lobby_data(ret.spectator_players[z].lobby_data);
     ret.spectator_players[z].disp.visual.sh.name_color_checksum = 0;
   }
   return string_view_for_cmd(ret);
