@@ -2542,6 +2542,8 @@ void set_lobby_quest(std::shared_ptr<Lobby> l, std::shared_ptr<const Quest> q, b
   });
 }
 
+static void maybe_trigger_auto_load(std::shared_ptr<Client> c);
+
 static asio::awaitable<void> on_10_main_menu(std::shared_ptr<Client> c, uint32_t item_id) {
   auto s = c->require_server_state();
 
@@ -2556,6 +2558,7 @@ static asio::awaitable<void> on_10_main_menu(std::shared_ptr<Client> c, uint32_t
       if (!c->lobby.lock()) {
         s->add_client_to_available_lobby(c, false);
       }
+      maybe_trigger_auto_load(c);
       break;
     }
 
@@ -3101,6 +3104,19 @@ static asio::awaitable<void> trigger_auto_save(std::shared_ptr<Client> c);
 static asio::awaitable<void> trigger_auto_load(std::shared_ptr<Client> c);
 static bool auto_load_supported_for_version(Version v);
 
+// Fires the auto-load once per connection (real, non-shared account). Called when the client lands in its first lobby: from the
+// main menu (GO_TO_LOBBY) and from on_84. On DC v2 the first lobby after login comes from the main menu, so without the first
+// call the server would gate quests on empty flags until the first game exit.
+static void maybe_trigger_auto_load(std::shared_ptr<Client> c) {
+  if (!c->check_flag(Client::Flag::AUTO_LOAD_ATTEMPTED) &&
+      c->login && c->login->account &&
+      auto_load_supported_for_version(c->version()) &&
+      !c->login->account->check_flag(Account::Flag::IS_SHARED_ACCOUNT)) {
+    c->set_flag(Client::Flag::AUTO_LOAD_ATTEMPTED);
+    asio::co_spawn(*c->require_server_state()->io_context, trigger_auto_load(c), asio::detached);
+  }
+}
+
 static asio::awaitable<void> on_84(std::shared_ptr<Client> c, Channel::Message& msg) {
   const auto& cmd = check_size_t<C_LobbySelection_84>(msg.data);
   auto s = c->require_server_state();
@@ -3134,13 +3150,7 @@ static asio::awaitable<void> on_84(std::shared_ptr<Client> c, Channel::Message& 
     // landing post-login: restore quest_flags from the most recent backup.
     // Gated the same way as auto-save (real, non-shared account); doesn't
     // wait on trigger_auto_save above, they're independent fire-and-forgets.
-    if (!c->check_flag(Client::Flag::AUTO_LOAD_ATTEMPTED) &&
-        c->login && c->login->account &&
-        auto_load_supported_for_version(c->version()) &&
-        !c->login->account->check_flag(Account::Flag::IS_SHARED_ACCOUNT)) {
-      c->set_flag(Client::Flag::AUTO_LOAD_ATTEMPTED);
-      asio::co_spawn(*s->io_context, trigger_auto_load(c), asio::detached);
-    }
+    maybe_trigger_auto_load(c);
 
   } else {
     // If the client already is in a lobby, then they're using the lobby teleporter; add them to the lobby they
