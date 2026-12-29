@@ -314,6 +314,13 @@ std::string DataIndex::describe_item(Version version, const ItemData& item, uint
     ItemData encoded = item;
     encoded.encode_for_version(version, this->item_parameter_table(version));
     return this->item_name_index(version)->describe_item(encoded, flags);
+  } else if ((version == Version::DC_V2) && this->item_parameter_table_dc_v25 &&
+      (item.data1[0] == 0x00) && (item.data1[1] >= 0x89) && (item.data1[1] <= 0x8D) && this->item_name_index_opt(Version::GC_V3)) {
+    // The modified DC v2 disc has the five S-rank weapon types that GC added (00A5-00A9: SWORDS, LAUNCHER, CARDS, KNUCKLE,
+    // AXE) as 0089-008D. No original DC v2 item uses these codes. Only the text is affected; the item isn't changed.
+    ItemData gc_item = item;
+    gc_item.data1[1] += 0xA5 - 0x89;
+    return this->item_name_index(Version::GC_V3)->describe_item(gc_item, flags);
   } else {
     return this->item_name_index(version)->describe_item(item, flags);
   }
