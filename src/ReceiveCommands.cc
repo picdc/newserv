@@ -2542,6 +2542,8 @@ void set_lobby_quest(std::shared_ptr<Lobby> l, std::shared_ptr<const Quest> q, b
   });
 }
 
+static void maybe_trigger_auto_load(std::shared_ptr<Client> c);
+
 static asio::awaitable<void> on_10_main_menu(std::shared_ptr<Client> c, uint32_t item_id) {
   auto s = c->require_server_state();
 
@@ -2556,6 +2558,7 @@ static asio::awaitable<void> on_10_main_menu(std::shared_ptr<Client> c, uint32_t
       if (!c->lobby.lock()) {
         s->add_client_to_available_lobby(c, false);
       }
+      maybe_trigger_auto_load(c);
       break;
     }
 
@@ -3101,6 +3104,19 @@ static asio::awaitable<void> trigger_auto_save(std::shared_ptr<Client> c);
 static asio::awaitable<void> trigger_auto_load(std::shared_ptr<Client> c);
 static bool auto_load_supported_for_version(Version v);
 
+// Fires the auto-load once per connection (real, non-shared account). Called when the client lands in its first lobby: from the
+// main menu (GO_TO_LOBBY) and from on_84. On DC v2 the first lobby after login comes from the main menu, so without the first
+// call the server would gate quests on empty flags until the first game exit.
+static void maybe_trigger_auto_load(std::shared_ptr<Client> c) {
+  if (!c->check_flag(Client::Flag::AUTO_LOAD_ATTEMPTED) &&
+      c->login && c->login->account &&
+      auto_load_supported_for_version(c->version()) &&
+      !c->login->account->check_flag(Account::Flag::IS_SHARED_ACCOUNT)) {
+    c->set_flag(Client::Flag::AUTO_LOAD_ATTEMPTED);
+    asio::co_spawn(*c->require_server_state()->io_context, trigger_auto_load(c), asio::detached);
+  }
+}
+
 static asio::awaitable<void> on_84(std::shared_ptr<Client> c, Channel::Message& msg) {
   const auto& cmd = check_size_t<C_LobbySelection_84>(msg.data);
   auto s = c->require_server_state();
@@ -3134,13 +3150,7 @@ static asio::awaitable<void> on_84(std::shared_ptr<Client> c, Channel::Message& 
     // landing post-login: restore quest_flags from the most recent backup.
     // Gated the same way as auto-save (real, non-shared account); doesn't
     // wait on trigger_auto_save above, they're independent fire-and-forgets.
-    if (!c->check_flag(Client::Flag::AUTO_LOAD_ATTEMPTED) &&
-        c->login && c->login->account &&
-        auto_load_supported_for_version(c->version()) &&
-        !c->login->account->check_flag(Account::Flag::IS_SHARED_ACCOUNT)) {
-      c->set_flag(Client::Flag::AUTO_LOAD_ATTEMPTED);
-      asio::co_spawn(*s->io_context, trigger_auto_load(c), asio::detached);
-    }
+    maybe_trigger_auto_load(c);
 
   } else {
     // If the client already is in a lobby, then they're using the lobby teleporter; add them to the lobby they
@@ -3504,9 +3514,10 @@ static bool auto_load_supported_for_version(Version v) {
 // flag-gated quest logic working again.
 //
 // This restores quest_flags ONLY: it fetches the client's actual current RAM
-// state (not just whatever's cached in c->character_data), then individually
-// sets/clears each of the 4*0x400 quest_flags bits to match the most recent
-// backup on disk, leaving every other field (inventory, stats, appearance,
+// state (not just whatever's cached in c->character_data), then sets each of
+// the 4*0x400 quest_flags bits that is set in the most recent backup on disk
+// (OR: a bit the client already has is never cleared, so flags earned offline
+// since that backup survive), leaving every other field (inventory, stats, appearance,
 // bank, ...) exactly as the live RAM had it. Because nothing else is ever
 // touched, this can't revert real progress no matter how much the character
 // has diverged from that backup since it was taken -- unlike $loadchar, which
@@ -3518,10 +3529,6 @@ static asio::awaitable<void> trigger_auto_load(std::shared_ptr<Client> c) {
   uint32_t account_id = c->login->account->account_id;
   auto s = c->require_server_state();
   std::string filename = Client::find_most_recent_backup(account_id, s->data->num_backup_character_slots, false);
-  if (filename.empty()) {
-    c->log.info_f("Auto-load: no backup found for account {}; skipping", account_id);
-    co_return;
-  }
 
   try {
     auto ch = co_await send_get_player_info(c, true);
@@ -3530,39 +3537,39 @@ static asio::awaitable<void> trigger_auto_load(std::shared_ptr<Client> c) {
       co_return;
     }
 
-    auto backup = PSOCHARFile::load_shared(filename, false).character_file;
-
-    bool any_bit_differs = false;
-    for (uint8_t diff_index = 0; diff_index < 4; diff_index++) {
-      auto difficulty = static_cast<Difficulty>(diff_index);
-      for (size_t flag_num = 0; flag_num < 0x400; flag_num++) {
-        bool backup_set = backup->quest_flags.get(difficulty, flag_num);
-        if (backup_set == ch.character->quest_flags.get(difficulty, flag_num)) {
-          continue;
-        }
-        any_bit_differs = true;
-        if (backup_set) {
-          ch.character->quest_flags.set(difficulty, flag_num);
-        } else {
-          ch.character->quest_flags.clear(difficulty, flag_num);
+    // Merge by OR only: a flag set in the backup is set on the client, and a flag the client already has (for
+    // example, one earned offline since the backup was written) is never cleared.
+    size_t num_added = 0;
+    if (!filename.empty()) {
+      auto backup = PSOCHARFile::load_shared(filename, false).character_file;
+      for (uint8_t diff_index = 0; diff_index < 4; diff_index++) {
+        auto difficulty = static_cast<Difficulty>(diff_index);
+        for (size_t flag_num = 0; flag_num < 0x400; flag_num++) {
+          if (backup->quest_flags.get(difficulty, flag_num) && !ch.character->quest_flags.get(difficulty, flag_num)) {
+            ch.character->quest_flags.set(difficulty, flag_num);
+            num_added++;
+          }
         }
       }
     }
 
-    if (!any_bit_differs) {
-      c->log.info_f("Auto-load: quest flags already match backup {}; nothing to do", filename);
-      co_return;
+    if (num_added) {
+      co_await send_set_extended_player_info(c, ch.character);
     }
 
-    co_await send_set_extended_player_info(c, ch.character);
-
-    // Adopt the merged character as the server's view (so AvailableIf
-    // evaluates correctly immediately) and reset the modified-bits mask, same
-    // as load_backup_character_from_filename does for $loadchar.
+    // Adopt the merged character as the server's view (so AvailableIf evaluates correctly immediately, including
+    // for flags that only the client had) and reset the modified-bits mask, same as load_backup_character_from_filename
+    // does for $loadchar.
     c->adopt_character_data(ch.character);
 
-    c->log.info_f("Auto-load: quest flags restored from {}", filename);
-    send_text_message(c, "$C7Quest flags\nauto-loaded");
+    if (filename.empty()) {
+      c->log.info_f("Auto-load: no backup found for account {}; quest flags taken from the client", account_id);
+    } else if (num_added) {
+      c->log.info_f("Auto-load: {} quest flags added from {}", num_added, filename);
+      send_text_message(c, "$C7Quest flags\nauto-loaded");
+    } else {
+      c->log.info_f("Auto-load: client already has every quest flag of backup {}; nothing to send", filename);
+    }
   } catch (const std::exception& e) {
     c->log.warning_f("Auto-load failed: {}", e.what());
   }
