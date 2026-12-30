@@ -104,4 +104,23 @@ echo "Defaults sync done: $updated updated, $removed removed."
 cp "$tmp/history" "$VOLUME_HISTORY"
 rm -rf "$tmp"
 
+# Optional address overrides, for a container that has no config.json of its
+# own: NEWSERV_LOCAL_ADDRESS (address or interface given to LAN clients) and
+# NEWSERV_EXTERNAL_ADDRESS (address given to other clients). In bridge network
+# mode, both should be the host's LAN address.
+set_address() {
+  local key=$1 value=$2
+  [ -n "$value" ] || return 0
+  if ! printf '%s' "$value" | grep -Eq '^[A-Za-z0-9.:_-]+$'; then
+    echo "  WARNING: ignored invalid $key value: $value"
+    return 0
+  fi
+  sed -i -E "s/(\"$key\": *)\"[^\"]*\"/\\1\"$value\"/" "$SYSTEM/config.json"
+  echo "  $key set to $value"
+}
+if [ -f "$SYSTEM/config.json" ]; then
+  set_address LocalAddress "${NEWSERV_LOCAL_ADDRESS:-}"
+  set_address ExternalAddress "${NEWSERV_EXTERNAL_ADDRESS:-}"
+fi
+
 exec "$@"

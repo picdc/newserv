@@ -820,6 +820,12 @@ There are several actions that don't fit well into the table above, which let yo
 * Generate or describe DC serial numbers (`generate-dc-serial-number`, `inspect-dc-serial-number`)
 
 # Docker
+Consoles need the server's address. Without a config.json of your own, set it when starting the container; in bridge network mode, use the host's LAN address for both:
+```
+docker run -e NEWSERV_LOCAL_ADDRESS=192.168.0.10 -e NEWSERV_EXTERNAL_ADDRESS=192.168.0.10 -p 53:53/udp -p 9100:9100 ... newserv
+```
+The entrypoint writes these two values into `system/config.json` at each start. With `--net host`, `NEWSERV_LOCAL_ADDRESS` can also be an interface name such as `eth0`.
+
 Docker is new and mostly unsupported at this time. However, here are some best-effort steps to build and run in a docker container on Ubuntu Linux.
 Tested on Ubuntu 22.04.4 LTS.
 Note: You cannot have anything except this docker container using port 53 (DNS) on your server.
