@@ -3276,9 +3276,9 @@ ChatCommandDefinition cc_nativecall(
 // own local flag. To disable weapon drop, include opcode F80E at the start
 // of custom quests (as Aleron Ives does in his Offline Quest Pack).
 
-// Returns the set of slots (0-3) that the lobby's current quest script will
+// Returns the set of slots (1-3) that the lobby's current quest script can
 // spawn its own NPCs in. Empty set if no quest. std::nullopt if a quest is
-// loaded but the scan was indeterminate (dynamic slot values).
+// loaded but the scan was indeterminate (computed slot, unreadable code).
 static std::optional<std::set<uint8_t>> get_quest_claimed_npc_slots(std::shared_ptr<Lobby> l, std::shared_ptr<Client> c) {
   if (!l->quest) {
     return std::set<uint8_t>{};
@@ -3314,13 +3314,14 @@ ChatCommandDefinition cc_npc(
         throw precondition_failed("$C4NPC type must be 0-63");
       }
 
-      // If a quest is active, avoid slots it will use. Empty set = no quest / no conflict;
-      // nullopt = scan indeterminate — we log and allow (user can override with explicit slot).
+      // If a quest is active, avoid slots it will use. Empty set = no quest / no conflict; nullopt = the scan could not
+      // tell which slots the quest uses: refuse, since an NPC on a quest NPC's slot can crash the client.
       auto quest_slots_opt = get_quest_claimed_npc_slots(l, a.c);
       if (!quest_slots_opt.has_value()) {
-        a.c->log.info_f("[$npc] quest slot scan indeterminate, allowing spawn");
+        a.c->log.info_f("[$npc] quest slot scan indeterminate, refusing spawn");
+        throw precondition_failed("$C4This quest's NPC\nslots are unknown");
       }
-      const auto& quest_slots = quest_slots_opt.value_or(std::set<uint8_t>{});
+      const auto& quest_slots = *quest_slots_opt;
 
       uint16_t slot;
       if (tokens.size() == 2) {
@@ -3396,12 +3397,13 @@ ChatCommandDefinition cc_npcs(
         npc_list = &s->data->auto_spawn_npcs_in_solo;
       }
 
-      // Skip slots the quest will use. Empty set if no quest; scan failure logs + allows.
+      // Skip slots the quest will use. Empty set if no quest; an indeterminate scan refuses (see $npc).
       auto quest_slots_opt = get_quest_claimed_npc_slots(l, a.c);
       if (!quest_slots_opt.has_value()) {
-        a.c->log.info_f("[$npcs] quest slot scan indeterminate, allowing spawn");
+        a.c->log.info_f("[$npcs] quest slot scan indeterminate, refusing spawn");
+        throw precondition_failed("$C4This quest's NPC\nslots are unknown");
       }
-      const auto& quest_slots = quest_slots_opt.value_or(std::set<uint8_t>{});
+      const auto& quest_slots = *quest_slots_opt;
 
       int16_t slot = 3;
       bool first = true;

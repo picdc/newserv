@@ -1653,6 +1653,31 @@ Action a_disassemble_quest_script(
           *di.quest_opcodes, data.data(), data.size(), version, language, map_file, reassembly_mode, use_qedit_names);
       write_output_data(args, result, "txt");
     });
+Action a_find_quest_npc_slots(
+    "find-quest-npc-slots", "\
+  find-quest-npc-slots [OPTIONS] [INPUT-FILENAME]\n\
+    Print the client IDs that the quest script\'s NPC-spawn opcodes can use, as\n\
+    $npc sees them (\"unknown\" when it would refuse). Takes the same version\n\
+    and --decompressed options as disassemble-quest-script.\n",
+    +[](phosg::Arguments& args) {
+      DataIndex di;
+      di.load_quest_opcode_defs();
+      std::string data = read_input_data(args);
+      auto version = get_cli_version(args);
+      if (!args.get<bool>("decompressed")) {
+        data = prs_decompress(data);
+      }
+      auto slots = extract_npc_spawn_slots(*di.quest_opcodes, data.data(), data.size(), version);
+      if (!slots) {
+        phosg::fwrite_fmt(stdout, "unknown\n");
+      } else {
+        std::string s;
+        for (uint8_t slot : *slots) {
+          s += std::format("{}{}", s.empty() ? "" : " ", slot);
+        }
+        phosg::fwrite_fmt(stdout, "{}\n", s.empty() ? "none" : s);
+      }
+    });
 Action a_disassemble_quest_map(
     "disassemble-quest-map", "\
   disassemble-quest-map [OPTIONS] [INPUT-FILENAME [OUTPUT-FILENAME]]\n\

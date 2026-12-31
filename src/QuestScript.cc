@@ -6,6 +6,7 @@
 #include <array>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <phosg/Math.hh>
 #include <phosg/Strings.hh>
@@ -5870,133 +5871,302 @@ Arg::DataType phosg::enum_for_name<Arg::DataType>(const char* name) {
 
 std::optional<std::set<uint8_t>> extract_npc_spawn_slots(
     const QuestOpcodeIndex& opcode_index, const void* bin_data, size_t bin_size, Version version) {
-  // Disassemble the quest script and scan for NPC-spawn opcodes to identify
-  // which client IDs (slots 0-3) the quest will occupy with its own NPCs.
-  //
-  // Per the opcode documentation in this file (see around line 625 and
-  // following), the slot handling differs by opcode:
-  //   npc_crt         (0x60): hardcoded client ID 1
-  //   npc_crp         (0x66): hardcoded client ID 1; regsA[5] = template_index
-  //   npc_crtpk       (0x7B): hardcoded client ID 1
-  //   npc_crppk       (0x7C): hardcoded client ID 1 (attacker variant of crp)
-  //   npc_crptalk     (0x7D): hardcoded client ID 1
-  //   npc_crp_id      (0x7F): variable slot at regsA[5]; regsA[6] = template
-  //   npc_crptalk_id  (0xCE): variable slot at regsA[6]; regsA[5] = template
-  //
-  // For hardcoded-slot opcodes, we add 1 to the set unconditionally.
-  // For variable-slot opcodes (regs[N] = client ID), we look backward for a
-  // `leti rX, imm` that sets the register at `first_reg + N` where first_reg
-  // is the start of the rLL-rHH range in the opcode arguments.
+  // Disassembles the quest script and finds the client IDs (1-3) that its NPC-spawn opcodes can use. On DC v1/v2 the
+  // client handlers take the slot from (first register = the opcode's register set; other versions: 0x7C and 0x7D use 1):
+  //   npc_crt (0x60), npc_crp (0x66), npc_crtpk (0x7B): client ID 1
+  //   npc_crptalk (0x7D): client ID 3
+  //   npc_crppk (0x7C): first+6; npc_crp_id (0x7F): first+5; npc_crptalk_id (0xCE): first+6
+  // A register's value is its last write above in the same label (leti, let followed, set, clear); otherwise every value
+  // written to it anywhere in the script. Any other write (arithmetic, pops, getters) makes the slot unknown.
+  // Returns std::nullopt (indeterminate) for an unknown slot, or for an opcode the index doesn't know inside code (the
+  // bytes after it may hide a spawn). Labels of unknown type that don't disassemble as code are data, and are skipped.
   std::string disasm;
   try {
     disasm = disassemble_quest_script(opcode_index, bin_data, bin_size, version, Language::UNKNOWN, nullptr, false, false);
   } catch (const std::exception&) {
     return std::nullopt;
   }
+  const auto& defs = opcode_index.by_name_for_version(version);
+  // The DC handlers were read from the client; other versions keep the previous fixed slot for these two
+  bool dc = is_dc(version);
 
-  // Slot index within the register range (-1 = hardcoded slot 1).
-  auto slot_index_for = [](const std::string& mnem) -> int {
-    if (mnem == "npc_crp_id") return 5;
-    if (mnem == "npc_crptalk_id") return 6;
-    if (mnem == "npc_crp" || mnem == "npc_crtpk" || mnem == "npc_crt" ||
-        mnem == "npc_crppk" || mnem == "npc_crptalk") return -1;
-    return -999;
+  struct Write {
+    size_t label;
+    size_t line;
+    int kind; // 0 = immediate value, 1 = copy of register src, 2 = unknown
+    uint32_t value;
   };
+  struct Spawn {
+    size_t label;
+    size_t line;
+    int slot_offset; // < 0: fixed slot -slot_offset
+    uint32_t first_reg;
+  };
+  std::map<uint32_t, std::vector<Write>> writes;
+  std::vector<Spawn> spawns;
 
-  std::set<uint8_t> slots;
-  std::vector<std::string> lines;
-  {
-    size_t start = 0;
-    for (size_t i = 0; i <= disasm.size(); i++) {
-      if (i == disasm.size() || disasm[i] == '\n') {
-        lines.emplace_back(disasm.substr(start, i - start));
-        start = i + 1;
+  auto split_args = [](const std::string& s) -> std::vector<std::string> {
+    std::vector<std::string> ret;
+    std::string cur;
+    int depth = 0;
+    bool in_str = false;
+    for (size_t i = 0; i < s.size(); i++) {
+      char ch = s[i];
+      if (in_str) {
+        cur.push_back(ch);
+        if (ch == '\\' && i + 1 < s.size()) {
+          cur.push_back(s[++i]);
+        } else if (ch == '"') {
+          in_str = false;
+        }
+      } else if (ch == '"') {
+        in_str = true;
+        cur.push_back(ch);
+      } else if (ch == '[' || (ch == '/' && i + 1 < s.size() && s[i + 1] == '*')) {
+        depth++;
+        cur.push_back(ch);
+      } else if (ch == ']' || (ch == '/' && i > 0 && s[i - 1] == '*')) {
+        depth--;
+        cur.push_back(ch);
+      } else if (ch == ',' && depth == 0) {
+        ret.emplace_back(std::move(cur));
+        cur.clear();
+        while (i + 1 < s.size() && s[i + 1] == ' ') {
+          i++;
+        }
+      } else {
+        cur.push_back(ch);
       }
     }
-  }
-
-  auto extract_mnemonic_and_args = [](const std::string& line) -> std::pair<std::string, std::string> {
-    size_t i = 0;
-    while (i < line.size() && std::isspace(static_cast<unsigned char>(line[i]))) i++;
-    if (i + 4 > line.size()) return {"", ""};
-    size_t addr_end = i;
-    while (addr_end < line.size() && !std::isspace(static_cast<unsigned char>(line[addr_end]))) addr_end++;
-    size_t hex_start = addr_end;
-    while (hex_start < line.size() && std::isspace(static_cast<unsigned char>(line[hex_start]))) hex_start++;
-    size_t hex_end = hex_start;
-    while (hex_end < line.size() && !std::isspace(static_cast<unsigned char>(line[hex_end]))) hex_end++;
-    size_t mnem_start = hex_end;
-    while (mnem_start < line.size() && std::isspace(static_cast<unsigned char>(line[mnem_start]))) mnem_start++;
-    size_t mnem_end = mnem_start;
-    while (mnem_end < line.size() && !std::isspace(static_cast<unsigned char>(line[mnem_end]))) mnem_end++;
-    std::string mnem = line.substr(mnem_start, mnem_end - mnem_start);
-    size_t args_start = mnem_end;
-    while (args_start < line.size() && std::isspace(static_cast<unsigned char>(line[args_start]))) args_start++;
-    return {mnem, line.substr(args_start)};
+    if (!cur.empty()) {
+      ret.emplace_back(std::move(cur));
+    }
+    return ret;
+  };
+  // "rN" -> N; "rA-rB" -> A (and B in *last)
+  auto parse_reg = [](const std::string& s, uint32_t* last = nullptr) -> std::optional<uint32_t> {
+    if (s.size() < 2 || s[0] != 'r') {
+      return std::nullopt;
+    }
+    size_t end = 1;
+    while (end < s.size() && isdigit(static_cast<unsigned char>(s[end]))) {
+      end++;
+    }
+    if (end == 1) {
+      return std::nullopt;
+    }
+    uint32_t first = std::stoul(s.substr(1, end - 1));
+    if (last) {
+      *last = first;
+      if (end + 2 < s.size() && s[end] == '-' && s[end + 1] == 'r') {
+        *last = std::stoul(s.substr(end + 2));
+      }
+    }
+    return first;
+  };
+  auto parse_int = [](const std::string& s) -> std::optional<uint32_t> {
+    try {
+      size_t pos = 0;
+      uint32_t v = std::stoul(s, &pos, 0);
+      return v;
+    } catch (const std::exception&) {
+      return std::nullopt;
+    }
   };
 
-  auto parse_leti = [](const std::string& args) -> std::pair<uint16_t, uint32_t> {
-    if (args.size() < 3 || args[0] != 'r') return {0xFFFF, 0};
-    size_t comma = args.find(',');
-    if (comma == std::string::npos) return {0xFFFF, 0};
-    uint16_t reg = 0;
-    try {
-      reg = std::stoul(args.substr(1, comma - 1));
-    } catch (...) { return {0xFFFF, 0}; }
-    size_t imm_start = comma + 1;
-    while (imm_start < args.size() && std::isspace(static_cast<unsigned char>(args[imm_start]))) imm_start++;
-    try {
-      return {reg, static_cast<uint32_t>(std::stoul(args.substr(imm_start), nullptr, 0))};
-    } catch (...) { return {0xFFFF, 0}; }
-  };
+  using Type = QuestOpcodeIndex::OpcodeDefinition::Argument::Type;
+  size_t label = 0;
+  size_t line_num = 0;
+  for (const auto& line : phosg::split(disasm, '\n')) {
+    line_num++;
+    if (line.empty() || line[0] == '.') {
+      continue;
+    }
+    if (line.starts_with("label") && line.ends_with(":")) {
+      label++;
+      continue;
+    }
+    // "  ADDR  HEX  mnemonic  args"; comments and raw data lines ("  50 | ...") are skipped
+    auto tokens = phosg::split(line, ' ');
+    std::vector<std::string> words;
+    for (const auto& tok : tokens) {
+      if (!tok.empty()) {
+        words.emplace_back(tok);
+      }
+    }
+    if (words.size() < 3 || words[0].starts_with("//") || words[1] == "|") {
+      continue;
+    }
+    const std::string& mnem = words[2];
+    if (mnem == ".unknown") {
+      return std::nullopt;
+    }
+    size_t mnem_pos = line.find(mnem, line.find(words[1]) + words[1].size());
+    std::string args_str = line.substr(mnem_pos + mnem.size());
+    size_t args_start = args_str.find_first_not_of(' ');
+    args_str = (args_start == std::string::npos) ? "" : args_str.substr(args_start);
+    auto args = split_args(args_str);
 
-  // Parse "rLL-rHH" and return LL (the first register of the range).
-  auto parse_reg_set_first = [](const std::string& args) -> uint16_t {
-    if (args.size() < 5 || args[0] != 'r') return 0xFFFF;
-    size_t dash = args.find('-');
-    if (dash == std::string::npos) return 0xFFFF;
-    try {
-      return std::stoul(args.substr(1, dash - 1));
-    } catch (...) { return 0xFFFF; }
-  };
-
-  for (size_t i = 0; i < lines.size(); i++) {
-    auto [mnem, args] = extract_mnemonic_and_args(lines[i]);
-    if (mnem.empty()) continue;
-
-    int slot_idx = slot_index_for(mnem);
-    if (slot_idx == -999) continue;  // not an NPC-spawn opcode
-
-    if (slot_idx == -1) {
-      // Hardcoded client ID 1 (npc_crp, npc_crt, npc_crtpk, npc_crppk, npc_crptalk).
-      slots.insert(1);
+    // NPC spawns
+    int slot_offset = 0;
+    if (mnem == "npc_crt" || mnem == "npc_crp" || mnem == "npc_crtpk") {
+      slot_offset = -1;
+    } else if (mnem == "npc_crptalk") {
+      slot_offset = dc ? -3 : -1;
+    } else if (mnem == "npc_crppk") {
+      slot_offset = dc ? 6 : -1;
+    } else if (mnem == "npc_crptalk_id") {
+      slot_offset = 6;
+    } else if (mnem == "npc_crp_id") {
+      slot_offset = 5;
+    }
+    if (slot_offset != 0) {
+      uint32_t first = 0;
+      if (slot_offset > 0) {
+        auto r = args.empty() ? std::nullopt : parse_reg(args[0]);
+        if (!r) {
+          return std::nullopt;
+        }
+        first = *r;
+      }
+      spawns.emplace_back(Spawn{label, line_num, slot_offset, first});
       continue;
     }
 
-    // Variable-slot opcode: find the first register of the range, then
-    // look backward for `leti r(first+slot_idx), imm`.
-    uint16_t first_reg = parse_reg_set_first(args);
-    if (first_reg == 0xFFFF) return std::nullopt;
-    uint16_t slot_reg = first_reg + static_cast<uint16_t>(slot_idx);
-
-    bool found = false;
-    for (size_t back = i; back-- > 0;) {
-      auto [prev_mnem, prev_args] = extract_mnemonic_and_args(lines[back]);
-      if (prev_mnem != "leti") continue;
-      auto [reg, val] = parse_leti(prev_args);
-      if (reg == slot_reg) {
-        if (val <= 3) {
-          slots.insert(static_cast<uint8_t>(val));
-        }
-        found = true;
-        break;
+    // Our call opcodes (call1/call2) run another opcode, named by number in their first argument
+    if ((mnem == "call1" || mnem == "call2") && !args.empty()) {
+      auto op = parse_int(args[0]);
+      if (op && (*op == 0x60 || *op == 0x66 || *op == 0x7B || *op == 0x7C || *op == 0x7D || *op == 0x7F || *op == 0xCE)) {
+        return std::nullopt;
       }
-      if (i - back > 30) break;
     }
-    if (!found) {
-      return std::nullopt;
+
+    // Register writes
+    if (mnem == "leti" || mnem == "let") {
+      auto dst = args.size() == 2 ? parse_reg(args[0]) : std::nullopt;
+      if (dst) {
+        if (mnem == "leti") {
+          auto v = parse_int(args[1]);
+          writes[*dst].emplace_back(Write{label, line_num, v ? 0 : 2, v.value_or(0)});
+        } else {
+          auto src = parse_reg(args[1]);
+          writes[*dst].emplace_back(Write{label, line_num, src ? 1 : 2, src.value_or(0)});
+        }
+      }
+      continue;
+    }
+    if ((mnem == "set" || mnem == "clear") && args.size() == 1) {
+      if (auto dst = parse_reg(args[0])) {
+        writes[*dst].emplace_back(Write{label, line_num, 0, (mnem == "set") ? 1u : 0u});
+      }
+      continue;
+    }
+    auto def_it = defs.find(mnem);
+    if (def_it == defs.end()) {
+      continue;
+    }
+    const auto* def = def_it->second;
+    if (def->args.size() != args.size()) {
+      continue;
+    }
+    for (size_t z = 0; z < def->args.size(); z++) {
+      const auto& arg = def->args[z];
+      uint32_t last = 0;
+      auto first = parse_reg(args[z], &last);
+      if (!first) {
+        continue;
+      }
+      auto unknown = [&](uint32_t reg) { writes[reg].emplace_back(Write{label, line_num, 2, 0}); };
+      switch (arg.type) {
+        case Type::W_REG:
+        case Type::RW_REG:
+        case Type::W_REG32:
+        case Type::RW_REG32:
+          if (mnem == "stack_popm" && z + 1 < args.size()) {
+            auto n = parse_int(args[z + 1]);
+            for (uint32_t k = 0; k < n.value_or(256) && *first + k < 256; k++) {
+              unknown(*first + k);
+            }
+          } else {
+            unknown(*first);
+          }
+          break;
+        case Type::W_REG_TUPLE_FIXED:
+        case Type::W_REG32_TUPLE_FIXED:
+          for (uint32_t k = *first; k <= last; k++) {
+            unknown(k);
+          }
+          break;
+        case Type::REG_SET_FIXED:
+        case Type::REG32_SET_FIXED:
+          for (size_t k = 0; k < arg.sub_args.size(); k++) {
+            if (arg.sub_args[k].is_output_arg()) {
+              unknown(*first + k);
+            }
+          }
+          break;
+        default:
+          break;
+      }
     }
   }
 
+  // Values of register reg just before line `at` (in label `lab`); nullopt if unknown
+  std::function<std::optional<std::set<uint32_t>>(uint32_t, size_t, size_t, size_t)> resolve;
+  resolve = [&](uint32_t reg, size_t lab, size_t at, size_t depth) -> std::optional<std::set<uint32_t>> {
+    if (depth > 4) {
+      return std::nullopt;
+    }
+    auto it = writes.find(reg);
+    if (it == writes.end()) {
+      return std::nullopt;
+    }
+    const Write* local = nullptr;
+    for (const auto& w : it->second) {
+      if (w.label == lab && w.line < at) {
+        local = &w;
+      }
+    }
+    if (local) {
+      if (local->kind == 0) {
+        return std::set<uint32_t>{local->value};
+      } else if (local->kind == 1) {
+        return resolve(local->value, lab, local->line, depth + 1);
+      }
+      return std::nullopt;
+    }
+    std::set<uint32_t> ret;
+    for (const auto& w : it->second) {
+      if (w.kind == 0) {
+        ret.emplace(w.value);
+      } else if (w.kind == 1) {
+        auto sub = resolve(w.value, w.label, w.line, depth + 1);
+        if (!sub) {
+          return std::nullopt;
+        }
+        ret.insert(sub->begin(), sub->end());
+      } else {
+        return std::nullopt;
+      }
+    }
+    return ret;
+  };
+
+  std::set<uint8_t> slots;
+  for (const auto& sp : spawns) {
+    if (sp.slot_offset < 0) {
+      slots.emplace(-sp.slot_offset);
+      continue;
+    }
+    auto vals = resolve(sp.first_reg + sp.slot_offset, sp.label, sp.line, 0);
+    if (!vals) {
+      return std::nullopt;
+    }
+    for (uint32_t v : *vals) {
+      if (v >= 1 && v <= 3) {
+        slots.emplace(v);
+      }
+    }
+  }
   return slots;
 }
