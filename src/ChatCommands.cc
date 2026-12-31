@@ -3287,7 +3287,14 @@ static std::optional<std::set<uint8_t>> get_quest_claimed_npc_slots(std::shared_
   if (!vq || !vq->bin_contents || vq->bin_contents->empty()) {
     return std::set<uint8_t>{};
   }
-  return extract_npc_spawn_slots(*c->require_server_state()->data->quest_opcodes, vq->bin_contents->data(), vq->bin_contents->size(), c->version());
+  // bin_contents is kept compressed (as sent to the client); the scan reads the script itself
+  std::string bin;
+  try {
+    bin = prs_decompress(*vq->bin_contents);
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+  return extract_npc_spawn_slots(*c->require_server_state()->data->quest_opcodes, bin.data(), bin.size(), c->version());
 }
 
 ChatCommandDefinition cc_npc(
