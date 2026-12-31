@@ -3504,12 +3504,13 @@ ChatCommandDefinition cc_revive(
       }
     });
 
-// $create <name> [password] [difficulty]: create a new game directly from the
+// $create <name> [password] [difficulty] [ep2]: create a new game directly from the
 // lobby, bypassing the PSO create-team dialog.
 // Difficulty is auto-detected: if token 2 parses as a difficulty keyword
 // (normal/hard/vhard/ultimate + aliases), it's used as the difficulty and
 // password is empty. Otherwise token 2 is the password and token 3 (optional)
 // is the difficulty.
+// "ep2", anywhere after the name, creates an Episode 2 game (modified DC v2 discs only).
 ChatCommandDefinition cc_create(
     {"$create"},
     +[](const Args& a) -> asio::awaitable<void> {
@@ -3518,9 +3519,17 @@ ChatCommandDefinition cc_create(
 
       auto tokens = phosg::split(a.text, ' ');
       if (tokens.empty() || tokens[0].empty()) {
-        throw precondition_failed("$C4Usage:\n$create <name>\n[pwd] [difficulty]");
+        throw precondition_failed("$C4Usage:\n$create <name>\n[pwd] [difficulty] [ep2]");
       }
       std::string name = tokens[0];
+      auto ep2_it = std::remove_if(tokens.begin() + 1, tokens.end(), [](const std::string& t) {
+        return phosg::tolower(t) == "ep2";
+      });
+      bool v25_ep2 = (ep2_it != tokens.end());
+      tokens.erase(ep2_it, tokens.end());
+      if (v25_ep2 && !a.c->is_dc_v25()) {
+        throw precondition_failed("$C4Episode 2 games need\nthe V2.5 disc");
+      }
 
       auto parse_diff = [](const std::string& s, Difficulty* out) -> bool {
         std::string lower;
@@ -3569,7 +3578,7 @@ ChatCommandDefinition cc_create(
 
       auto s = a.c->require_server_state();
       Episode episode = Episode::EP1;
-      bool allow_v1 = is_v1_or_v2(a.c->version());
+      bool allow_v1 = is_v1_or_v2(a.c->version()) && !v25_ep2;
 
       auto game = create_game_generic(
           s, a.c, name, password, episode, GameMode::NORMAL,
@@ -3578,6 +3587,9 @@ ChatCommandDefinition cc_create(
         // create_game_generic already sent a message box if level too low;
         // no need to add a generic "Failed to create game" on top.
         co_return;
+      }
+      if (v25_ep2) {
+        prepare_v25_ep2_game(s, game);
       }
       s->change_client_lobby(a.c, game);
       a.c->set_flag(Client::Flag::LOADING);

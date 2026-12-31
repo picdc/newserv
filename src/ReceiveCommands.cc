@@ -5035,6 +5035,31 @@ static asio::awaitable<void> on_C1_PC(std::shared_ptr<Client> c, Channel::Messag
   co_return;
 }
 
+void prepare_v25_ep2_game(std::shared_ptr<ServerState> s, std::shared_ptr<Lobby> game) {
+  game->set_flag(Lobby::Flag::V25_EP2);
+  for (size_t z = 0; z < 15; z++) {
+    auto& entry = game->v25_ep2_variations.entries[z];
+    entry.layout = game->rand_crypt->next() & 0x7FFF;
+    entry.entities = game->rand_crypt->next() & 0x7FFF;
+  }
+  game->v25_ep2_variations.entries[15].layout = 2;
+  game->v25_ep2_variations.entries[15].entities = 1; // Format of the other entries
+  game->load_maps(); // Replace the Episode 1 maps loaded by create_game_generic
+  // The client generates the items by default. The server can do it only with the disc's tables (ItemPT-dc-v25
+  // and ItemRT-dc-v25, with their Episode 2 entries); without them, only client drops are allowed.
+  bool has_v25_tables = s->data->common_item_sets.count("ItemPT-dc-v25") &&
+      s->data->rare_item_sets.count("ItemRT-dc-v25");
+  if (!has_v25_tables) {
+    game->allowed_drop_modes &= (1 << static_cast<size_t>(ServerDropMode::DISABLED)) |
+        (1 << static_cast<size_t>(ServerDropMode::CLIENT));
+  }
+  if (game->drop_mode != ServerDropMode::DISABLED) {
+    game->drop_mode = ServerDropMode::CLIENT;
+  }
+  game->log.info_f("Episode 2 game for a modified DC v2 disc: open to the same discs only, client drops{}",
+      has_v25_tables ? " (server drops allowed)" : "");
+}
+
 static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::Message& msg) {
   auto s = c->require_server_state();
 
@@ -5107,28 +5132,7 @@ static asio::awaitable<void> on_0C_C1_E7_EC(std::shared_ptr<Client> c, Channel::
 
     game = create_game_generic(s, c, cmd.name.decode(c->language()), cmd.password.decode(c->language()), episode, mode, cmd.difficulty, allow_v1, watched_lobby);
     if (game && v25_ep2 && (mode == GameMode::NORMAL)) {
-      game->set_flag(Lobby::Flag::V25_EP2);
-      for (size_t z = 0; z < 15; z++) {
-        auto& entry = game->v25_ep2_variations.entries[z];
-        entry.layout = game->rand_crypt->next() & 0x7FFF;
-        entry.entities = game->rand_crypt->next() & 0x7FFF;
-      }
-      game->v25_ep2_variations.entries[15].layout = 2;
-      game->v25_ep2_variations.entries[15].entities = 1; // Format of the other entries
-      game->load_maps(); // Replace the Episode 1 maps loaded by create_game_generic
-      // The client generates the items by default. The server can do it only with the disc's tables (ItemPT-dc-v25
-      // and ItemRT-dc-v25, with their Episode 2 entries); without them, only client drops are allowed.
-      bool has_v25_tables = s->data->common_item_sets.count("ItemPT-dc-v25") &&
-          s->data->rare_item_sets.count("ItemRT-dc-v25");
-      if (!has_v25_tables) {
-        game->allowed_drop_modes &= (1 << static_cast<size_t>(ServerDropMode::DISABLED)) |
-            (1 << static_cast<size_t>(ServerDropMode::CLIENT));
-      }
-      if (game->drop_mode != ServerDropMode::DISABLED) {
-        game->drop_mode = ServerDropMode::CLIENT;
-      }
-      game->log.info_f("Episode 2 game for a modified DC v2 disc: open to the same discs only, client drops{}",
-          has_v25_tables ? " (server drops allowed)" : "");
+      prepare_v25_ep2_game(s, game);
     }
     if (game && (game->episode == Episode::EP3)) {
       game->ep3_ex_result_values = s->data->ep3_default_ex_values;

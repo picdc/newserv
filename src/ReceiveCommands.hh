@@ -17,6 +17,9 @@ std::shared_ptr<Lobby> create_game_generic(
     bool allow_v1 = false,
     std::shared_ptr<Lobby> watched_lobby = nullptr,
     std::shared_ptr<Episode3::BattleRecordPlayer> battle_player = nullptr);
+// Turns a game just created by create_game_generic (Episode 1, normal mode, and not joined yet) into an Episode 2 game
+// for modified DC v2 discs (see Client::is_dc_v25)
+void prepare_v25_ep2_game(std::shared_ptr<ServerState> s, std::shared_ptr<Lobby> game);
 void set_lobby_quest(std::shared_ptr<Lobby> l, std::shared_ptr<const Quest> q, bool substitute_v3_for_ep3 = false);
 asio::awaitable<void> start_login_server_procedure(std::shared_ptr<Client> c);
 
